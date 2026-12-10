@@ -161,3 +161,15 @@ button { cursor: pointer; border: 0; background: none; }
 @media (prefers-color-scheme: dark) { .seg { background: #382f27; } .seg button { color: #cbbba8; } .chip { border-color: #5a4b3d; } .tile { border-color: #4a3e33; } }
 
 @media (prefers-color-scheme: dark) { .slot.open .slot-label, .slot.open .slot-dish.empty { color: var(--honey); } }
+
+/* סקירה */
+.review { padding: 18px 18px 8px; }
+.rv-title { margin: 0 0 14px; font-size: 20px; font-weight: 800; }
+.rv-sec { margin-bottom: 16px; }
+.rv-sec-title { font-weight: 800; font-size: 16px; color: var(--primary); margin-bottom: 4px; }
+.rv-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 16px 5px 0; padding-inline-start: 18px; }
+.rv-what { font-weight: 600; }
+.rv-fill { flex: 1; min-width: 12px; border-bottom: 1.5px dotted #d4c3ac; transform: translateY(-3px); }
+.rv-who { font-weight: 800; white-space: nowrap; }
+.rv-who.me { color: var(--primary); }
+.rv-open { font-weight: 800; color: #9a6b00; background: color-mix(in srgb, var(--honey) 30%, transparent); padding: 1px 8px; border-radius: 8px; white-space: nowrap; }

@@ -6,18 +6,15 @@ const who = (fam: Family, c: { id?: string; name: string } | null) => (c ? displ
 export function eventToText(fam: Family, ev: EventDoc): string {
   const { total, done } = counts(ev);
   const lines: string[] = [`*${ev.title}*`];
-  if (ev.when) lines.push(`📅 ${ev.when}`);
-  if (ev.where) lines.push(`📍 ${ev.where}`);
+  const meta = [ev.when, ev.where].filter(Boolean).join(' · ');
+  if (meta) lines.push(meta);
   lines.push('');
   for (const s of ev.sections) {
     lines.push(`*${s.title}*`);
-    for (const sl of s.slots) {
-      const what = sl.dish ? `${sl.label}: ${sl.dish}` : sl.label;
-      lines.push(sl.by ? `✅ ${what} – ${who(fam, sl.by)}` : `⭕ ${what} – עדיין פנוי`);
-    }
+    for (const sl of s.slots) lines.push(`• ${sl.dish || sl.label} – ${sl.by ? who(fam, sl.by) : 'פנוי'}`);
     lines.push('');
   }
-  lines.push(total - done === 0 ? 'הכול מסודר! 🎉' : `חסרים עוד ${total - done} מתוך ${total}`);
+  lines.push(total - done === 0 ? 'הכול מסודר 🎉' : `חסרים עוד ${total - done} מתוך ${total}`);
   return lines.join('\n');
 }
 

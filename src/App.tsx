@@ -401,6 +401,7 @@ function NewEventSheet({ fam, onClose }: { fam: Family; onClose: () => void }) {
 function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDoc }) {
   const [sel, setSel] = useState<string[]>([]); // מפתחות פעילים: open / me / p:<שם>
   const [closed, setClosed] = useState<string[]>([]); // חלקים מכווצים
+  const [view, setView] = useState<'list' | 'review'>('list');
   const [menu, setMenu] = useState<null | 'menu' | 'edit' | 'tpl' | 'newsec' | 'share'>(null);
   const [slotSheet, setSlotSheet] = useState<null | { secId: string; slot?: Slot; claim?: boolean }>(null);
   const [secMenu, setSecMenu] = useState<string | null>(null);
@@ -433,6 +434,9 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
           →
         </button>
         <h1 style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ev.title}</h1>
+        <button class="iconbtn" aria-label="שיתוף וייצוא" onClick={() => setMenu('share')}>
+          📤
+        </button>
         <button class="iconbtn" aria-label="תפריט" onClick={() => setMenu('menu')}>
           ⋯
         </button>
@@ -452,6 +456,17 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
         </div>
       </div>
 
+      <div class="page" style="padding-top:0">
+        <div class="seg">
+          <button class={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>שיבוץ</button>
+          <button class={view === 'review' ? 'on' : ''} onClick={() => setView('review')}>סקירה</button>
+        </div>
+      </div>
+
+      {view === 'review' ? (
+        <Review fam={fam} me={me} ev={ev} onShare={() => setMenu('share')} />
+      ) : (
+        <>
       <div class="chips">
         <button class={'chip' + (sel.length === 0 ? ' on' : '')} onClick={() => setSel([])}>
           הכול
@@ -510,6 +525,9 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
         </button>
       </div>
 
+        </>
+      )}
+
       {menu === 'menu' && <EventMenu fam={fam} ev={ev} onClose={() => setMenu(null)} go={setMenu} />}
       {menu === 'edit' && <EditEventSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
       {menu === 'tpl' && <SaveTemplateSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
@@ -558,7 +576,7 @@ function SlotRow(p: { fam: Family; sl: Slot; mine: boolean; onOpen: () => void; 
         </button>
       ) : (
         <button class="take" onClick={p.onTake}>
-          אני לוקח
+          שבץ
         </button>
       )}
     </div>
@@ -592,7 +610,7 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
     const forOther = who === 'other';
     return (
       <Sheet onClose={onClose}>
-        <h2>{slot.label}: מי מביא ומה?</h2>
+        <h2>{slot.label}: שיבוץ</h2>
         <div class="seg">
           <button class={!forOther ? 'on' : ''} onClick={() => setWho('me')}>אני</button>
           <button class={forOther ? 'on' : ''} onClick={() => setWho('other')}>מישהו אחר</button>
@@ -855,5 +873,40 @@ function ShareSheet({ fam, ev, onClose }: { fam: Family; ev: EventDoc; onClose: 
       </div>
       <pre class="card" style="white-space:pre-wrap;font:inherit;font-size:14px;margin:0;max-height:30vh;overflow:auto">{text}</pre>
     </Sheet>
+  );
+}
+
+// ---------- סקירה: הרשימה הפשוטה ביותר ----------
+function Review({ fam, me, ev, onShare }: { fam: Family; me: Membership; ev: EventDoc; onShare: () => void }) {
+  return (
+    <div class="page">
+      <div class="card review">
+        <h2 class="rv-title">{ev.title}</h2>
+        {ev.sections.length === 0 && <div class="muted">עדיין אין פריטים</div>}
+        {ev.sections.map((s) => (
+          <div class="rv-sec" key={s.id}>
+            <div class="rv-sec-title">{s.title}</div>
+            {s.slots.map((sl) => {
+              const mine = !!sl.by && sl.by.id === me.myId;
+              const name = sl.by ? store.displayName(fam, sl.by) : '';
+              return (
+                <div class="rv-row" key={sl.id}>
+                  <span class="rv-what">{sl.dish || sl.label}</span>
+                  <i class="rv-fill" />
+                  {sl.by ? (
+                    <span class={'rv-who' + (mine ? ' me' : '')} style={mine ? '' : `color:${colorFor(name)}`}>
+                      {mine ? 'אני' : name}
+                    </span>
+                  ) : (
+                    <span class="rv-open">פנוי</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <button class="btn block" onClick={onShare}>📤 שיתוף וייצוא</button>
+    </div>
   );
 }
