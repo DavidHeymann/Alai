@@ -9,3 +9,7 @@
 
 פיתוח: `npm install && npm run dev`  ·  בנייה: `npm run build`
 
+
+## כתובות
+- האתר: https://davidheymann.github.io/Alai/
+- הפריסה רצה אוטומטית אחרי כל דחיפה ל-`main` (ראו `.github/workflows/pages.yml`).
