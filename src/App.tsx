@@ -240,6 +240,7 @@ function Home({ fam, me }: { fam: Family; me: Membership }) {
           <span>▾</span>
         </button>
         <div class="sp" />
+        <ThemeBtn />
         <button class="iconbtn" aria-label="אירוע חדש" onClick={() => setSheet('new')}>
           ＋
         </button>
@@ -296,7 +297,6 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
   return (
     <Sheet onClose={onClose}>
       <h2>המשפחות שלי</h2>
-      <ThemePick />
       <div style="display:grid;gap:10px">
         {store.memberships().map((m) => {
           const f = store.family(m.familyId);
@@ -387,20 +387,15 @@ function WhenField({ value, onChange }: { value: string; onChange: (v: string) =
   );
 }
 
-function ThemePick() {
+function ThemeBtn() {
   const [t, setT] = useState(getTheme());
-  const opts: [string, string][] = [['auto', 'אוטומטי'], ['light', 'בהיר'], ['dark', 'כהה']];
+  const next = { auto: 'light', light: 'dark', dark: 'auto' } as const;
+  const icon = { auto: '🌗', light: '☀️', dark: '🌙' }[t];
+  const label = { auto: 'מראה: אוטומטי', light: 'מראה: בהיר', dark: 'מראה: כהה' }[t];
   return (
-    <div style="margin-bottom:12px">
-      <div class="muted" style="font-size:14px;margin-bottom:4px">מראה</div>
-      <div class="seg">
-        {opts.map(([k, l]) => (
-          <button class={t === k ? 'on' : ''} onClick={() => (setTheme(k as 'auto'), setT(k as 'auto'))}>
-            {l}
-          </button>
-        ))}
-      </div>
-    </div>
+    <button class="iconbtn" aria-label={label} title={label} onClick={() => { const n = next[t]; setTheme(n); setT(n); toast(label.replace('מראה', 'עכשיו')); }}>
+      {icon}
+    </button>
   );
 }
 
@@ -551,6 +546,7 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
           →
         </button>
         <h1 style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ev.title}</h1>
+        <ThemeBtn />
         <button class="iconbtn" aria-label="שיתוף וייצוא" onClick={() => setMenu('share')}>
           📤
         </button>
