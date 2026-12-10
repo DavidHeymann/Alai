@@ -4,10 +4,10 @@ import { uid } from './data';
 // שבת חנוכה בשדה דוד – נבנה מהצ'אט (עד 10.12.2026) ומהגיליון.
 // שמות: כל "משפחה" כפי שהופיעה בגיליון / בצ'אט.
 const AMA = 'אמא ואבא';
-const DAVID = 'דוד';
-const TCHIYA = 'תחיה';
-const WOLF = 'שיר וגלעד';
-const KITOV = 'אביטל ואורי';
+const DAVID = 'היימן (דוד)';
+const TCHIYA = 'קלרמן';
+const WOLF = 'וולף';
+const KITOV = 'כיטוב';
 
 const s = (label: string, dish: string, by?: string, note?: string): Slot => ({
   id: uid(),
@@ -37,7 +37,7 @@ export function seedFamily(): Family {
         s('עיקרית', 'כדורי בשר', TCHIYA),
         s('תוספת', 'אורז', TCHIYA),
         s('תוספת', 'תפוחי אדמה', DAVID),
-        s('סלט', 'סלט ביצים', DAVID, 'דוד מביא את הביצים'),
+        s('סלט', 'סלט ביצים', DAVID, 'הביצים אצל היימן (דוד)'),
         s('סלט', 'טחינה'),
         s('קינוח', 'עוגת יום הולדת', KITOV),
         s('קינוח', 'אינגליש קייק פרווה ×2', TCHIYA),
