@@ -5,7 +5,7 @@ import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './ex
 import * as store from './store';
 import { checkForUpdate } from './update';
 import type { Claim, EventDoc, Family, Membership, Slot, Template } from './types';
-import { ask, celebrate, CelebrateHost, colorFor, ConfirmHost, initial, Sheet, Switch, toast, ToastHost } from './ui';
+import { applyTheme, getTheme, setTheme, ask, celebrate, CelebrateHost, colorFor, ConfirmHost, initial, Sheet, Switch, toast, ToastHost } from './ui';
 
 // ---------- ניווט פשוט לפי hash (כפתור "אחורה" באנדרואיד עובד) ----------
 const useHash = () => {
@@ -295,6 +295,7 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
   return (
     <Sheet onClose={onClose}>
       <h2>המשפחות שלי</h2>
+      <ThemePick />
       <div style="display:grid;gap:10px">
         {store.memberships().map((m) => {
           const f = store.family(m.familyId);
@@ -345,6 +346,23 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
         ➕ יצירה או הצטרפות למשפחה נוספת
       </button>
     </Sheet>
+  );
+}
+
+function ThemePick() {
+  const [t, setT] = useState(getTheme());
+  const opts: [string, string][] = [['auto', 'אוטומטי'], ['light', 'בהיר'], ['dark', 'כהה']];
+  return (
+    <div style="margin-bottom:12px">
+      <div class="muted" style="font-size:14px;margin-bottom:4px">מראה</div>
+      <div class="seg">
+        {opts.map(([k, l]) => (
+          <button class={t === k ? 'on' : ''} onClick={() => (setTheme(k as 'auto'), setT(k as 'auto'))}>
+            {l}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

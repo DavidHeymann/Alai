@@ -110,3 +110,27 @@ export function CelebrateHost() {
     </div>
   );
 }
+
+// ---- מראה: אוטומטי / בהיר / כהה (נשמר במכשיר) ----
+export type Theme = 'auto' | 'light' | 'dark';
+export const getTheme = (): Theme => {
+  try {
+    const t = localStorage.getItem('alai:theme');
+    return t === 'light' || t === 'dark' ? t : 'auto';
+  } catch {
+    return 'auto';
+  }
+};
+export function setTheme(t: Theme) {
+  try {
+    localStorage.setItem('alai:theme', t);
+  } catch {
+    /* ignore */
+  }
+  applyTheme();
+}
+export function applyTheme() {
+  const t = getTheme();
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+}
