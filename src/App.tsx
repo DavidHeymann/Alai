@@ -353,10 +353,10 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
 function WhenField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [mode, setMode] = useState<DateMode>('both');
+  const [mode, setMode] = useState<DateMode>('gregFirst');
   const [pick, setPick] = useState(false);
   const apply = (f: string, t: string, m: DateMode) => f && onChange(formatWhen(f, t, m));
-  const modes: [DateMode, string][] = [['both', 'עברי + לועזי'], ['heb', 'עברי'], ['greg', 'לועזי']];
+  const modes: [DateMode, string][] = [['gregFirst', 'לועזי (עברי)'], ['both', 'עברי (לועזי)'], ['heb', 'עברי'], ['greg', 'לועזי']];
   return (
     <div>
       <input class="input" value={value} onInput={(e) => onChange(e.currentTarget.value)} placeholder="אפשר לכתוב חופשי" />

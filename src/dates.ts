@@ -21,7 +21,7 @@ function hebParts(iso: string) {
   return { d: Number(get('day')), m: get('month'), y: Number(get('year')) % 1000 + 5000 };
 }
 
-export type DateMode = 'heb' | 'greg' | 'both';
+export type DateMode = 'heb' | 'greg' | 'both' | 'gregFirst';
 
 function hebRange(a: string, b: string) {
   const x = hebParts(a);
@@ -50,5 +50,5 @@ export function formatWhen(from: string, to: string, mode: DateMode): string {
   if (to && to < from) to = from;
   const h = hebRange(from, to);
   const g = gregRange(from, to);
-  return mode === 'heb' ? h : mode === 'greg' ? g : `${h} (${g})`;
+  return mode === 'heb' ? h : mode === 'greg' ? g : mode === 'gregFirst' ? `${g} (${h})` : `${h} (${g})`;
 }
