@@ -10,7 +10,7 @@ export type Slot = {
   order: number;
 };
 
-export type Section = { id: string; title: string; order: number; slots: Slot[] };
+export type Section = { id: string; title: string; order: number; slots: Slot[]; parent?: string }; // parent = חלק בתוך חלק
 
 export type EventDoc = {
   id: string;
@@ -23,7 +23,7 @@ export type EventDoc = {
   createdAt: number;
 };
 
-export type TemplateSection = { title: string; slots: { label: string; dish?: string }[] };
+export type TemplateSection = { title: string; slots: { label: string; dish?: string }[]; parent?: number };
 
 export type Template = {
   id: string;

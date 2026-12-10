@@ -13,24 +13,23 @@ export function Sheet({ onClose, children }: { onClose: () => void; children: Co
 }
 
 // ---- הודעת "בוצע + ביטול" ----
-let setToastFn: ((t: { msg: string; undo?: () => void } | null) => void) | null = null;
+type T = { msg: string; undo?: () => void };
+let setToastFn: ((t: T | null) => void) | null = null;
+let toastTimer = 0;
 export function toast(msg: string, undo?: () => void) {
   setToastFn?.({ msg, undo });
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => setToastFn?.(null), undo ? 7000 : 3000);
 }
 export function ToastHost() {
-  const [t, setT] = useState<{ msg: string; undo?: () => void } | null>(null);
-  const timer = useRef<number>();
+  const [t, setT] = useState<T | null>(null);
   useEffect(() => {
-    setToastFn = (v) => {
-      setT(v);
-      clearTimeout(timer.current);
-      if (v) timer.current = window.setTimeout(() => setT(null), 5000);
-    };
+    setToastFn = setT;
     return () => void (setToastFn = null);
   }, []);
   if (!t) return null;
   return (
-    <div class="toast">
+    <div class="toast" onClick={() => setT(null)}>
       <span>{t.msg}</span>
       {t.undo && (
         <button

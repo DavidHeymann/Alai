@@ -37,7 +37,7 @@ export const reportError = (e: unknown) => {
 function eventIn(id: string, d: any): EventDoc {
   const sections: Section[] = Object.entries<any>(d.sections ?? {})
     .map(([sid, s]) => ({
-      id: sid, title: s.title ?? '', order: s.order ?? 0,
+      id: sid, title: s.title ?? '', order: s.order ?? 0, ...(s.parent ? { parent: s.parent as string } : {}),
       slots: Object.entries<any>(s.slots ?? {})
         .map(([lid, l]): Slot => ({ id: lid, label: l.label ?? '', dish: l.dish ?? '', by: l.by ?? null, order: l.order ?? 0, ...(l.at ? { at: l.at } : {}), ...(l.note ? { note: l.note } : {}) }))
         .sort((a, b) => a.order - b.order),
@@ -89,6 +89,7 @@ export const removeEvent = (famId: string, evId: string) => deleteDoc(evRef(famI
 
 export const putSection = (f: string, e: string, s: Section) => updateDoc(evRef(f, e), { [`sections.${s.id}`]: sectionOut(s) });
 export const patchSection = (f: string, e: string, secId: string, title: string) => updateDoc(evRef(f, e), { [`sections.${secId}.title`]: title });
+export const setSectionParent = (f: string, e: string, secId: string, parent: string | null) => updateDoc(evRef(f, e), { [`sections.${secId}.parent`]: parent ?? deleteField() });
 export const removeSection = (f: string, e: string, secId: string) => updateDoc(evRef(f, e), { [`sections.${secId}`]: deleteField() });
 
 export function putSlots(f: string, e: string, secId: string, slots: Slot[]) {

@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useState } from 'preact/hooks';
 import { APP_NAME } from './config';
 import { LABELS, prettyCode } from './data';
+import { bulkCount, parseBulk } from './bulk';
 import { formatWhen, type DateMode } from './dates';
 import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
 import * as store from './store';
@@ -393,7 +394,7 @@ function ThemeBtn() {
   const icon = { auto: '🌗', light: '☀️', dark: '🌙' }[t];
   const label = { auto: 'מראה: אוטומטי', light: 'מראה: בהיר', dark: 'מראה: כהה' }[t];
   return (
-    <button class="iconbtn" aria-label={label} title={label} onClick={() => { const n = next[t]; setTheme(n); setT(n); toast(label.replace('מראה', 'עכשיו')); }}>
+    <button class="iconbtn" aria-label={label} title={label} onClick={() => { const n = next[t]; setTheme(n); setT(n); }}>
       {icon}
     </button>
   );
@@ -514,9 +515,11 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
   const [sel, setSel] = useState<string[]>([]); // מפתחות פעילים: open / me / p:<שם>
   const [closed, setClosed] = useState<string[]>([]); // חלקים מכווצים
   const [view, setView] = useState<'list' | 'review'>('list');
-  const [menu, setMenu] = useState<null | 'menu' | 'edit' | 'tpl' | 'newsec' | 'share'>(null);
+  const [menu, setMenu] = useState<null | 'menu' | 'edit' | 'tpl' | 'newsec' | 'share' | 'bulk'>(null);
   const [slotSheet, setSlotSheet] = useState<null | { secId: string; slot?: Slot; claim?: boolean }>(null);
   const [secMenu, setSecMenu] = useState<string | null>(null);
+  const [bulkFor, setBulkFor] = useState<string | undefined>(undefined);
+  const tree = store.orderedSections(ev);
   const c = store.counts(ev);
   const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
   const isMine = (cl: Claim | null) => !!cl && cl.id === me.myId;
@@ -545,7 +548,9 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
         <button class="iconbtn" aria-label="חזרה" onClick={() => go('')}>
           →
         </button>
-        <h1 style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ev.title}</h1>
+        <h1 style="font-size:17px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere" onClick={() => setMenu('edit')} title="לחיצה לעריכת פרטי האירוע">
+          {ev.title}
+        </h1>
         <ThemeBtn />
         <button class="iconbtn" aria-label="שיתוף וייצוא" onClick={() => setMenu('share')}>
           📤
@@ -608,12 +613,15 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
       )}
 
       <div class="page" style="margin-top:8px">
-        {ev.sections.map((s) => {
+        {tree.map(({ s, depth, kids }) => {
+          if (depth === 1 && closed.includes(s.parent!)) return null;
           const slots = s.slots.filter(show);
-          if (sel.length > 0 && slots.length === 0) return null;
-          const left = s.slots.filter((x) => !x.by).length;
+          const family = [s, ...kids];
+          if (sel.length > 0 && !family.some((x) => x.slots.some(show))) return null;
+          if (sel.length > 0 && depth === 1 && slots.length === 0) return null;
+          const left = family.reduce((a, x) => a + x.slots.filter((y) => !y.by).length, 0);
           return (
-            <div class="sec" key={s.id}>
+            <div class={'sec' + (depth ? ' sub' : '')} key={s.id}>
               <div class="sec-head">
                 <button class="sec-toggle" onClick={() => toggleSec(s.id)} aria-expanded={!closed.includes(s.id)}>
                   <span class={'chev' + (closed.includes(s.id) ? ' shut' : '')}>▾</span>
@@ -633,9 +641,14 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
             </div>
           );
         })}
-        <button class="btn soft block" onClick={() => setMenu('newsec')}>
-          ＋ חלק חדש (ארוחה, יום, ציוד…)
-        </button>
+        <div class="row" style="gap:8px">
+          <button class="btn soft" style="flex:1" onClick={() => setMenu('newsec')}>
+            ＋ חלק חדש
+          </button>
+          <button class="btn soft" style="flex:1" onClick={() => (setBulkFor(undefined), setMenu('bulk'))}>
+            ⚡ הוספה מהירה
+          </button>
+        </div>
       </div>
 
         </>
@@ -645,13 +658,15 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
       {menu === 'edit' && <EditEventSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
       {menu === 'tpl' && <SaveTemplateSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
       {menu === 'share' && <ShareSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
-      {menu === 'newsec' && <SectionSheet title="חלק חדש" onClose={() => setMenu(null)} onSave={(t) => store.addSection(fam.id, ev.id, t)} />}
+      {menu === 'newsec' && <SectionSheet title="חלק חדש" ev={ev} onClose={() => setMenu(null)} onSave={(t, parent) => store.addSection(fam.id, ev.id, t, parent)} />}
+      {menu === 'bulk' && <BulkSheet fam={fam} ev={ev} target={bulkFor} onClose={() => setMenu(null)} />}
       {secMenu && (
         <SectionMenu
           fam={fam}
           ev={ev}
           secId={secMenu}
           onClose={() => setSecMenu(null)}
+          onBulk={(id) => (setSecMenu(null), setBulkFor(id), setMenu('bulk'))}
         />
       )}
       {slotSheet && <SlotSheet fam={fam} me={me} ev={ev} {...slotSheet} onClose={() => setSlotSheet(null)} />}
@@ -676,8 +691,8 @@ function SlotRow(p: { fam: Family; sl: Slot; mine: boolean; onOpen: () => void; 
   return (
     <div class={'slot' + (sl.by ? '' : ' open') + (p.mine ? ' mine' : '')}>
       <button class="slot-main" style="text-align:right" onClick={p.onOpen}>
-        <div class="slot-label">{sl.label}</div>
-        <div class={'slot-dish' + (sl.dish ? '' : ' empty')}>{sl.dish || (sl.by ? 'עדיין לא נקבע מה' : 'פנוי')}</div>
+        <div class={'slot-label' + (sl.dish || !sl.by ? '' : ' solo')}>{sl.label}</div>
+        {(sl.dish || !sl.by) && <div class={'slot-dish' + (sl.dish ? '' : ' empty')}>{sl.dish || 'פנוי'}</div>}
         {sl.note && <div class="slot-note">{sl.note}</div>}
         {sl.at && sl.by && <div class="slot-note">עודכן {ago(sl.at)}</div>}
       </button>
@@ -839,9 +854,11 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
   );
 }
 
-function SectionSheet({ title, initialValue = '', onSave, onClose }: { title: string; initialValue?: string; onSave: (t: string) => void; onClose: () => void }) {
+function SectionSheet({ title, initialValue = '', ev, onSave, onClose }: { title: string; initialValue?: string; ev?: EventDoc; onSave: (t: string, parent?: string) => void; onClose: () => void }) {
   const [v, setV] = useState(initialValue);
+  const [parent, setParent] = useState('');
   const quick = ['ערב שבת', 'שבת בבוקר', 'סעודה שלישית', 'ארוחת בוקר', 'ארוחת צהריים', 'ארוחת ערב', 'מנגל', 'ציוד', 'שתייה', 'לינה'];
+  const tops = ev ? ev.sections.filter((x) => !x.parent) : [];
   return (
     <Sheet onClose={onClose}>
       <h2>{title}</h2>
@@ -853,32 +870,92 @@ function SectionSheet({ title, initialValue = '', onSave, onClose }: { title: st
           </button>
         ))}
       </div>
-      <button class="btn block" disabled={!v.trim()} onClick={() => (onSave(v), onClose())}>
+      {tops.length > 0 && (
+        <div class="field">
+          <label>בתוך חלק (לא חובה)</label>
+          <select class="input" value={parent} onChange={(e) => setParent(e.currentTarget.value)}>
+            <option value="">— חלק ראשי —</option>
+            {tops.map((x) => (
+              <option value={x.id}>{x.title}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <button class="btn block" disabled={!v.trim()} onClick={() => (onSave(v, parent || undefined), onClose())}>
         שמירה
       </button>
     </Sheet>
   );
 }
 
-function SectionMenu({ fam, ev, secId, onClose }: { fam: Family; ev: EventDoc; secId: string; onClose: () => void }) {
-  const [rename, setRename] = useState(false);
-  const s = ev.sections.find((x) => x.id === secId);
-  if (!s) return null;
-  if (rename) return <SectionSheet title="שינוי שם" initialValue={s.title} onClose={onClose} onSave={(t) => store.renameSection(fam.id, ev.id, secId, t)} />;
+function BulkSheet({ fam, ev, target, onClose }: { fam: Family; ev: EventDoc; target?: string; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const tgt = target ? ev.sections.find((x) => x.id === target) : undefined;
+  const r = parseBulk(text);
+  const n = bulkCount(r);
+  const example = tgt
+    ? 'עוף, אורז, סלט - דוד\nשתייה: קולה, מים'
+    : 'יום חמישי:\n  בוקר: ביצים, לחם\n  צהריים: פסטה, סלט - דוד\nיום שישי: עוף, אורז';
   return (
     <Sheet onClose={onClose}>
-      <h2>{s.title}</h2>
+      <h2>⚡ הוספה מהירה{tgt ? ` ל"${tgt.title}"` : ''}</h2>
+      <p class="muted" style="margin:0;font-size:14px">
+        כותרת חלק מסתיימת ב־<b>:</b> ופריטים מופרדים ב־<b>פסיק</b> (או שורה חדשה). שורה מוזחת = חלק בתוך החלק שמעליה. אפשר לשבץ: "עוף - דוד".
+      </p>
+      <textarea class="input" rows={8} autofocus dir="rtl" value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder={example} style="font-family:inherit" />
+      <div class="muted" style="font-size:14px">{n.items || n.sections ? `ייווצרו ${n.sections ? n.sections + ' חלקים ו' : ''}${n.items} פריטים` : ' '}</div>
+      <button
+        class="btn block"
+        disabled={!n.items && !n.sections}
+        onClick={() => {
+          const undo = store.addBulk(fam.id, ev.id, r, target);
+          onClose();
+          toast('נוסף', undo);
+        }}
+      >
+        הוספה
+      </button>
+    </Sheet>
+  );
+}
+
+function SectionMenu({ fam, ev, secId, onClose, onBulk }: { fam: Family; ev: EventDoc; secId: string; onClose: () => void; onBulk: (id: string) => void }) {
+  const [mode, setMode] = useState<'' | 'rename' | 'sub' | 'move'>('');
+  const s = ev.sections.find((x) => x.id === secId);
+  if (!s) return null;
+  if (mode === 'rename') return <SectionSheet title="שינוי שם" initialValue={s.title} onClose={onClose} onSave={(t) => store.renameSection(fam.id, ev.id, secId, t)} />;
+  if (mode === 'sub') return <SectionSheet title={`חלק חדש בתוך "${s.title}"`} onClose={onClose} onSave={(t) => store.addSection(fam.id, ev.id, t, secId)} />;
+  const hasKids = ev.sections.some((x) => x.parent === secId);
+  const targets = ev.sections.filter((x) => !x.parent && x.id !== secId);
+  if (mode === 'move')
+    return (
+      <Sheet onClose={onClose}>
+        <h2>העברה לתוך חלק</h2>
+        <div class="menu">
+          {s.parent && <button onClick={() => (store.setSectionParent(fam.id, ev.id, secId, null), onClose())}>⬆️ להפוך לחלק ראשי</button>}
+          {targets.map((x) => (
+            <button onClick={() => (store.setSectionParent(fam.id, ev.id, secId, x.id), onClose())}>↳ בתוך "{x.title}"</button>
+          ))}
+        </div>
+      </Sheet>
+    );
+  return (
+    <Sheet onClose={onClose}>
+      <h2>{store.sectionPath(ev, s)}</h2>
       <div class="menu">
-        <button onClick={() => setRename(true)}>✏️ שינוי שם</button>
+        <button onClick={() => onBulk(secId)}>⚡ הוספה מהירה של שורות</button>
+        {!s.parent && <button onClick={() => setMode('sub')}>➕ חלק חדש בתוך החלק הזה</button>}
+        {!hasKids && (s.parent || ev.sections.some((x) => !x.parent && x.id !== secId)) && <button onClick={() => setMode('move')}>↳ העברה לתוך חלק אחר</button>}
+        <button onClick={() => setMode('rename')}>✏️ שינוי שם</button>
         <button
           class="red"
           onClick={() => {
             const undo = store.deleteSection(fam.id, ev.id, secId);
             onClose();
-            toast('החלק נמחק', undo);
+            toast(hasKids ? 'החלק והחלקים שבתוכו נמחקו' : 'החלק נמחק', undo);
           }}
         >
-          🗑️ מחיקת החלק
+          🗑️ מחיקת החלק{hasKids ? ' (כולל מה שבתוכו)' : ''}
         </button>
       </div>
     </Sheet>
@@ -886,12 +963,13 @@ function SectionMenu({ fam, ev, secId, onClose }: { fam: Family; ev: EventDoc; s
 }
 
 // ---------- תפריט אירוע ----------
-function EventMenu({ fam, ev, onClose, go: to }: { fam: Family; ev: EventDoc; onClose: () => void; go: (m: 'edit' | 'tpl' | 'share') => void }) {
+function EventMenu({ fam, ev, onClose, go: to }: { fam: Family; ev: EventDoc; onClose: () => void; go: (m: 'edit' | 'tpl' | 'share' | 'bulk') => void }) {
   return (
     <Sheet onClose={onClose}>
       <h2>{ev.title}</h2>
       <div class="menu">
         <button onClick={() => to('share')}>📤 שיתוף וייצוא</button>
+        <button onClick={() => to('bulk')}>⚡ הוספה מהירה (חלקים ושורות מטקסט)</button>
         <button onClick={() => to('edit')}>✏️ עריכת פרטי האירוע</button>
         <button
           onClick={() => {
@@ -998,8 +1076,8 @@ function Review({ fam, me, ev, onShare }: { fam: Family; me: Membership; ev: Eve
       <div class="card review">
         <h2 class="rv-title">{ev.title}</h2>
         {ev.sections.length === 0 && <div class="muted">עדיין אין פריטים</div>}
-        {ev.sections.map((s) => (
-          <div class="rv-sec" key={s.id}>
+        {store.orderedSections(ev).map(({ s, depth }) => (
+          <div class={'rv-sec' + (depth ? ' sub' : '')} key={s.id}>
             <div class="rv-sec-title">{s.title}</div>
             {s.slots.map((sl) => {
               const mine = !!sl.by && sl.by.id === me.myId;

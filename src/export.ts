@@ -1,4 +1,4 @@
-import { counts, displayName } from './store';
+import { counts, displayName, orderedSections, sectionPath } from './store';
 import type { EventDoc, Family } from './types';
 
 const who = (fam: Family, c: { id?: string; name: string } | null) => (c ? displayName(fam, c) : '');
@@ -9,8 +9,9 @@ export function eventToText(fam: Family, ev: EventDoc): string {
   const meta = [ev.when, ev.where].filter(Boolean).join(' · ');
   if (meta) lines.push(meta);
   lines.push('');
-  for (const s of ev.sections) {
-    lines.push(`*${s.title}*`);
+  for (const { s } of orderedSections(ev)) {
+    if (s.slots.length === 0) continue;
+    lines.push(`*${sectionPath(ev, s)}*`);
     for (const sl of s.slots) lines.push(`• ${sl.dish || sl.label} – ${sl.by ? who(fam, sl.by) : 'פנוי'}`);
     lines.push('');
   }
@@ -21,7 +22,7 @@ export function eventToText(fam: Family, ev: EventDoc): string {
 export function eventToCsv(fam: Family, ev: EventDoc): string {
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
   const rows = [['חלק', 'קטגוריה', 'מה', 'מי מביא', 'הערה']];
-  for (const s of ev.sections) for (const sl of s.slots) rows.push([s.title, sl.label, sl.dish, who(fam, sl.by), sl.note ?? '']);
+  for (const { s } of orderedSections(ev)) for (const sl of s.slots) rows.push([sectionPath(ev, s), sl.label, sl.dish, who(fam, sl.by), sl.note ?? '']);
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
 }
 
