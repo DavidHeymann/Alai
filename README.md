@@ -8,3 +8,6 @@
 - שלב 4: APK חתום + עדכון אוטומטי (Capacitor + GitHub Actions).
 
 פיתוח: `npm install && npm run dev`  ·  בנייה: `npm run build`
+
+## קרדיטים
+כף היד באייקון: Noto Emoji של Google (רישיון Apache 2.0).
