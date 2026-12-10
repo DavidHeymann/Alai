@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#C8553D"/><ellipse cx="256" cy="300" rx="150" ry="52" fill="#FBF6EF"/><rect x="236" y="300" width="40" height="110" rx="12" fill="#FBF6EF"/><ellipse cx="256" cy="414" rx="82" ry="18" fill="#FBF6EF"/><circle cx="256" cy="196" r="46" fill="#E9B44C"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#C8553D"/>
+  <g transform="translate(14 8)" fill="#FBF6EF">
+    <rect x="196" y="128" width="38" height="190" rx="19"/>
+    <rect x="238" y="96" width="38" height="222" rx="19"/>
+    <rect x="280" y="120" width="38" height="198" rx="19"/>
+    <rect x="322" y="170" width="36" height="160" rx="18"/>
+    <rect x="186" y="236" width="172" height="176" rx="62"/>
+    <rect x="196" y="250" width="162" height="110"/>
+    <line x1="214" y1="372" x2="150" y2="296" stroke="#FBF6EF" stroke-width="42" stroke-linecap="round"/>
+    <rect x="190" y="372" width="164" height="30" rx="15" fill="#E9B44C"/>
+  </g>
+</svg>
