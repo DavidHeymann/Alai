@@ -12,4 +12,5 @@ export const FIREBASE_CONFIG: FirebaseOptions | null = {
   storageBucket: 'alai-c6ba4.firebasestorage.app',
   messagingSenderId: '1005561518243',
   appId: '1:1005561518243:web:c94acd6c823567cbfd4716',
+  measurementId: 'G-T508GQK5LB',
 };
