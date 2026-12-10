@@ -4,7 +4,7 @@ import { LABELS, prettyCode } from './data';
 import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
 import * as store from './store';
 import type { Claim, EventDoc, Family, Membership, Slot, Template } from './types';
-import { initial, Sheet, Switch, toast, ToastHost } from './ui';
+import { ask, ConfirmHost, initial, Sheet, Switch, toast, ToastHost } from './ui';
 
 // ---------- ניווט פשוט לפי hash (כפתור "אחורה" באנדרואיד עובד) ----------
 const useHash = () => {
@@ -16,7 +16,7 @@ const useHash = () => {
   }, []);
   return h;
 };
-const go = (h: string) => (location.hash = h);
+const go = (h: string) => (location.hash = h);  // '' = בית, '#e-<id>' = אירוע
 
 export function App() {
   const [, bump] = useReducer((x: number) => x + 1, 0);
@@ -28,7 +28,7 @@ export function App() {
   let body;
   if (!me || !fam) body = <Welcome />;
   else {
-    const m = hash.match(/^#\/e\/(.+)$/);
+    const m = hash.match(/^#e-(.+)$/);
     const ev = m && fam.events.find((e) => e.id === m[1]);
     body = ev ? <EventScreen fam={fam} me={me} ev={ev} /> : <Home fam={fam} me={me} />;
   }
@@ -36,46 +36,45 @@ export function App() {
     <>
       {body}
       <ToastHost />
+      <ConfirmHost />
     </>
   );
 }
 
 // ---------- כניסה ----------
 function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }) {
-  const [mode, setMode] = useState<'start' | 'create' | 'join'>('start');
+  const [mode, setMode] = useState<'start' | 'create' | 'code' | 'who'>('start');
   const [fname, setFname] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState(store.activeMembership()?.myName ?? store.memberships()[0]?.myName ?? '');
   const [err, setErr] = useState('');
+  const joinFam = mode === 'who' ? store.lookupFamily(code) : null;
 
-  const submit = () => {
-    if (mode === 'create') store.createFamily(fname, name);
-    else {
-      const r = store.joinFamily(code, name);
-      if (!r.ok) return setErr(r.error);
-    }
-    go('#/');
-    onDone?.();
+  const finish = () => (go(''), onDone?.());
+
+  const nextFromCode = () => {
+    if (!store.lookupFamily(code)) return setErr('לא נמצאה משפחה עם הקוד הזה');
+    setErr('');
+    setMode('who');
   };
+  const join = (pick: store.JoinPick) => {
+    const r = store.joinFamily(code, pick);
+    if (!r.ok) return setErr(r.error);
+    finish();
+  };
+
+  const taken = joinFam ? !!name.trim() && store.nameTaken(joinFam, name) : false;
+  const mine = new Set(store.memberships().map((m) => m.myId));
+  const ids = joinFam ? store.identities(joinFam).filter((i) => !(i.id && mine.has(i.id))) : [];
 
   const form = (
     <>
       {mode === 'start' && (
         <>
-          <button class="btn block" onClick={() => setMode('create')}>
-            ➕ פתיחת משפחה חדשה
-          </button>
-          <button class="btn soft block" onClick={() => setMode('join')}>
-            🔑 הצטרפות עם קוד
-          </button>
+          <button class="btn block" onClick={() => setMode('create')}>➕ פתיחת משפחה חדשה</button>
+          <button class="btn soft block" onClick={() => setMode('code')}>🔑 הצטרפות עם קוד</button>
           {!asSheet && (
-            <button
-              class="btn ghost block"
-              onClick={() => {
-                setCode(store.demoCode);
-                setMode('join');
-              }}
-            >
+            <button class="btn ghost block" onClick={() => (setCode(store.demoCode), setMode('who'))}>
               לראות דוגמה (משפחת היימן)
             </button>
           )}
@@ -91,29 +90,54 @@ function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }
             <label>השם שלך</label>
             <input class="input" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="איך יקראו לך כאן" />
           </div>
-          <button class="btn block" disabled={!fname.trim() || !name.trim()} onClick={submit}>
+          <button class="btn block" disabled={!fname.trim() || !name.trim()} onClick={() => (store.createFamily(fname, name), finish())}>
             יצירה
           </button>
         </>
       )}
-      {mode === 'join' && (
+      {mode === 'code' && (
         <>
           <div class="field">
             <label>קוד המשפחה</label>
             <input class="input code-input" value={code} maxLength={9} onInput={(e) => (setCode(e.currentTarget.value), setErr(''))} placeholder="XXXX-XXXX" autocapitalize="characters" />
           </div>
+          {err && <div style="color:#c0392b;font-weight:600">{err}</div>}
+          <button class="btn block" disabled={code.trim().length < 8} onClick={nextFromCode}>
+            המשך
+          </button>
+        </>
+      )}
+      {mode === 'who' && joinFam && (
+        <>
+          <div class="card" style="text-align:center">
+            <div class="muted" style="font-size:13px">מצטרפים אל</div>
+            <b style="font-size:20px">{joinFam.name}</b>
+          </div>
+          {ids.length > 0 && (
+            <div class="field">
+              <label>מי אתה? אם אתה כבר ברשימה, בחר את עצמך</label>
+              <div class="pick">
+                {ids.map((i) => (
+                  <button class="chip" onClick={() => join(i.kind === 'member' ? { kind: 'member', id: i.id! } : { kind: 'placeholder', name: i.name })}>
+                    {i.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div class="field">
-            <label>השם שלך</label>
-            <input class="input" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="איך יקראו לך כאן" />
+            <label>{ids.length ? 'או שאתה חדש? כתוב שם' : 'השם שלך'}</label>
+            <input class="input" value={name} onInput={(e) => (setName(e.currentTarget.value), setErr(''))} placeholder="איך יקראו לך כאן" />
+            {taken && <div style="color:#c0392b;font-weight:600;font-size:14px">השם הזה כבר קיים. אם זה אתה, בחר אותו מהרשימה למעלה.</div>}
           </div>
           {err && <div style="color:#c0392b;font-weight:600">{err}</div>}
-          <button class="btn block" disabled={!code.trim() || !name.trim()} onClick={submit}>
+          <button class="btn block" disabled={!name.trim() || taken} onClick={() => join({ kind: 'new', name })}>
             הצטרפות
           </button>
         </>
       )}
       {mode !== 'start' && (
-        <button class="btn ghost block" onClick={() => setMode('start')}>
+        <button class="btn ghost block" onClick={() => (setErr(''), setMode(mode === 'who' ? 'code' : 'start'))}>
           חזרה
         </button>
       )}
@@ -186,7 +210,7 @@ function EventCard({ ev, hero }: { ev: EventDoc; hero?: boolean }) {
   const c = store.counts(ev);
   const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
   return (
-    <button class={'card tap' + (hero ? ' hero' : '')} onClick={() => go('#/e/' + ev.id)}>
+    <button class={'card tap' + (hero ? ' hero' : '')} onClick={() => go('#e-' + ev.id)}>
       <h2 style={hero ? '' : 'margin:0 0 2px;font-size:18px'}>{ev.title}</h2>
       <div class="muted">{[ev.when, ev.where].filter(Boolean).join(' · ') || ' '}</div>
       <div class="bar">
@@ -204,6 +228,7 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
   const [codeFor, setCodeFor] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [nm, setNm] = useState('');
+  const [nmErr, setNmErr] = useState('');
   return (
     <Sheet onClose={onClose}>
       <h2>המשפחות שלי</h2>
@@ -214,20 +239,20 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
           const cur = f.id === fam.id;
           return (
             <div class="card" style={cur ? 'border:2px solid var(--primary)' : ''}>
-              <button style="width:100%;text-align:right" onClick={() => (store.switchFamily(f.id), go('#/'), onClose())}>
+              <button style="width:100%;text-align:right" onClick={() => (store.switchFamily(f.id), go(''), onClose())}>
                 <b style="font-size:17px">{f.name}</b> {cur && <span class="muted">· פעילה</span>}
                 <div class="muted" style="font-size:14px">אני: {m.myName}</div>
               </button>
               {editing === f.id ? (
                 <div class="row" style="margin-top:10px">
                   <input class="input" value={nm} onInput={(e) => setNm(e.currentTarget.value)} />
-                  <button class="btn" onClick={() => (store.renameMe(f.id, nm), setEditing(null))}>
+                  <button class="btn" onClick={() => { const r = store.renameMe(f.id, nm); if (r.ok) (setEditing(null), setNmErr('')); else setNmErr(r.error); }}>
                     שמירה
                   </button>
                 </div>
               ) : (
                 <div class="row" style="margin-top:8px;flex-wrap:wrap">
-                  <button class="btn soft" onClick={() => (setEditing(f.id), setNm(m.myName))}>
+                  <button class="btn soft" onClick={() => (setEditing(f.id), setNm(m.myName), setNmErr(''))}>
                     שינוי השם שלי
                   </button>
                   <button class="btn soft" onClick={() => setCodeFor(codeFor === f.id ? null : f.id)}>
@@ -235,18 +260,19 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
                   </button>
                   <button
                     class="btn danger"
-                    onClick={() => {
-                      if (confirm(`לצאת מ"${f.name}"? אפשר להצטרף שוב עם הקוד.`)) {
+                    onClick={() =>
+                      ask(`לצאת מ"${f.name}"? אפשר להצטרף שוב עם הקוד.`, 'יציאה', () => {
                         store.leaveFamily(f.id);
-                        go('#/');
+                        go('');
                         onClose();
-                      }
-                    }}
+                      })
+                    }
                   >
                     יציאה
                   </button>
                 </div>
               )}
+              {editing === f.id && nmErr && <div style="color:#c0392b;font-weight:600;margin-top:6px">{nmErr}</div>}
               {codeFor === f.id && <InviteBox fam={f} />}
             </div>
           );
@@ -295,7 +321,7 @@ function NewEventSheet({ fam, onClose }: { fam: Family; onClose: () => void }) {
       from: { template: src.t, copyOf: src.copy, keepClaims: keep },
     });
     onClose();
-    go('#/e/' + id);
+    go('#e-' + id);
   };
 
   return (
@@ -361,7 +387,8 @@ function NewEventSheet({ fam, onClose }: { fam: Family; onClose: () => void }) {
 
 // ---------- מסך אירוע ----------
 function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDoc }) {
-  const [filter, setFilter] = useState<'all' | 'open' | 'mine'>('all');
+  const [sel, setSel] = useState<string[]>([]); // מפתחות פעילים: open / me / p:<שם>
+  const [closed, setClosed] = useState<string[]>([]); // חלקים מכווצים
   const [menu, setMenu] = useState<null | 'menu' | 'edit' | 'tpl' | 'newsec' | 'share'>(null);
   const [slotSheet, setSlotSheet] = useState<null | { secId: string; slot?: Slot; claim?: boolean }>(null);
   const [secMenu, setSecMenu] = useState<string | null>(null);
@@ -369,13 +396,28 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
   const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
   const isMine = (cl: Claim | null) => !!cl && cl.id === me.myId;
 
-  const show = (sl: Slot) => (filter === 'all' ? true : filter === 'open' ? !sl.by : isMine(sl.by));
-  const mineCount = ev.sections.reduce((n, s) => n + s.slots.filter((sl) => isMine(sl.by)).length, 0);
+  // מי מופיע בסינון: כל מי ששובץ באירוע (חוץ ממני)
+  const people = new Map<string, number>();
+  let mineCount = 0;
+  for (const sec of ev.sections)
+    for (const sl of sec.slots) {
+      if (!sl.by) continue;
+      if (isMine(sl.by)) mineCount++;
+      else {
+        const n = store.displayName(fam, sl.by);
+        people.set(n, (people.get(n) ?? 0) + 1);
+      }
+    }
+  const keyOf = (sl: Slot) => (!sl.by ? 'open' : isMine(sl.by) ? 'me' : 'p:' + store.displayName(fam, sl.by));
+  const show = (sl: Slot) => sel.length === 0 || sel.includes(keyOf(sl));
+  const toggle = (k: string) => setSel(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k]);
+  const allClosed = ev.sections.length > 0 && closed.length >= ev.sections.length;
+  const toggleSec = (id: string) => setClosed(closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id]);
 
   return (
     <>
       <div class="top">
-        <button class="iconbtn" aria-label="חזרה" onClick={() => go('#/')}>
+        <button class="iconbtn" aria-label="חזרה" onClick={() => go('')}>
           →
         </button>
         <h1 style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ev.title}</h1>
@@ -399,33 +441,54 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
       </div>
 
       <div class="chips">
-        {([['all', 'הכול'], ['open', `פנוי (${c.open})`], ['mine', `שלי (${mineCount})`]] as const).map(([k, t]) => (
-          <button class={'chip' + (filter === k ? ' on' : '')} onClick={() => setFilter(k)}>
-            {t}
+        <button class={'chip' + (sel.length === 0 ? ' on' : '')} onClick={() => setSel([])}>
+          הכול
+        </button>
+        <button class={'chip' + (sel.includes('open') ? ' on' : '')} onClick={() => toggle('open')}>
+          פנוי · {c.open}
+        </button>
+        <button class={'chip' + (sel.includes('me') ? ' on' : '')} onClick={() => toggle('me')}>
+          אני · {mineCount}
+        </button>
+        {[...people.entries()].map(([n, k]) => (
+          <button class={'chip' + (sel.includes('p:' + n) ? ' on' : '')} onClick={() => toggle('p:' + n)}>
+            {n} · {k}
           </button>
         ))}
       </div>
+      {ev.sections.length > 1 && (
+        <div class="row" style="padding:6px 20px 0">
+          <span class="muted" style="font-size:13px">{sel.length > 1 ? 'מציג כמה מסננים יחד' : ' '}</span>
+          <div class="sp" />
+          <button class="linkbtn" onClick={() => setClosed(allClosed ? [] : ev.sections.map((x) => x.id))}>
+            {allClosed ? '⤢ הרחב הכול' : '⤡ כווץ הכול'}
+          </button>
+        </div>
+      )}
 
       <div class="page" style="margin-top:8px">
         {ev.sections.map((s) => {
           const slots = s.slots.filter(show);
-          if (filter !== 'all' && slots.length === 0) return null;
+          if (sel.length > 0 && slots.length === 0) return null;
           const left = s.slots.filter((x) => !x.by).length;
           return (
             <div class="sec" key={s.id}>
               <div class="sec-head">
-                <h3>{s.title}</h3>
-                <span class="sec-count">{left ? `${left} פנויים` : '✓'}</span>
+                <button class="sec-toggle" onClick={() => toggleSec(s.id)} aria-expanded={!closed.includes(s.id)}>
+                  <span class={'chev' + (closed.includes(s.id) ? ' shut' : '')}>▾</span>
+                  <h3>{s.title}</h3>
+                  <span class="sec-count">{left ? `${left} פנויים` : '✓'}</span>
+                </button>
                 <button class="iconbtn" style="width:34px;height:34px;font-size:16px" aria-label="אפשרויות חלק" onClick={() => setSecMenu(s.id)}>
                   ⋯
                 </button>
               </div>
-              {slots.map((sl) => (
+              {!closed.includes(s.id) && slots.map((sl) => (
                 <SlotRow key={sl.id} fam={fam} sl={sl} mine={isMine(sl.by)} onOpen={() => setSlotSheet({ secId: s.id, slot: sl })} onTake={() => setSlotSheet({ secId: s.id, slot: sl, claim: true })} onRelease={() => release(fam, ev, s.id, sl)} />
               ))}
-              <button class="addrow" onClick={() => setSlotSheet({ secId: s.id })}>
+              {!closed.includes(s.id) && <button class="addrow" onClick={() => setSlotSheet({ secId: s.id })}>
                 ＋ הוספת שורה ל"{s.title}"
-              </button>
+              </button>}
             </div>
           );
         })}
@@ -450,6 +513,11 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
       {slotSheet && <SlotSheet fam={fam} me={me} ev={ev} {...slotSheet} onClose={() => setSlotSheet(null)} />}
     </>
   );
+}
+
+function linkName(fam: Family, name: string): Claim {
+  const hit = Object.entries(fam.members).find(([, n]) => n.trim().toLowerCase() === name.toLowerCase());
+  return hit ? { id: hit[0], name: hit[1] } : { name };
 }
 
 function release(fam: Family, ev: EventDoc, secId: string, sl: Slot) {
@@ -496,7 +564,7 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
   const [who, setWho] = useState<Who>(initWho);
   const [other, setOther] = useState(slot?.by && slot.by.id !== me.myId ? store.displayName(fam, slot.by) : '');
 
-  const by = (): Claim | null => (who === 'me' ? { id: me.myId, name: me.myName } : who === 'other' && other.trim() ? { name: other.trim() } : null);
+  const by = (): Claim | null => (who === 'me' ? { id: me.myId, name: me.myName } : who === 'other' && other.trim() ? linkName(fam, other.trim()) : null);
 
   const save = () => {
     if (editing) store.updateSlot(fam.id, ev.id, secId, slot!.id, { label, dish: dish.trim(), note: note.trim() || undefined, by: by() });
@@ -658,7 +726,7 @@ function EventMenu({ fam, ev, onClose, go: to }: { fam: Family; ev: EventDoc; on
             onClose();
             const id = store.createEvent(fam.id, { title: ev.title + ' (עותק)', when: '', where: ev.where, from: { copyOf: ev, keepClaims: false } });
             toast('נוצר עותק – כל השורות פנויות');
-            go('#/e/' + id);
+            go('#e-' + id);
           }}
         >
           📋 שכפול אירוע (בלי מי מביא מה)
@@ -668,20 +736,21 @@ function EventMenu({ fam, ev, onClose, go: to }: { fam: Family; ev: EventDoc; on
           onClick={() => {
             store.updateEvent(fam.id, ev.id, { archived: !ev.archived });
             onClose();
-            if (!ev.archived) (go('#/'), toast('האירוע עבר להיסטוריה'));
+            if (!ev.archived) (go(''), toast('האירוע עבר להיסטוריה'));
           }}
         >
           {ev.archived ? '↩️ החזרה לאירועים פעילים' : '📁 סיום והעברה להיסטוריה'}
         </button>
         <button
           class="red"
-          onClick={() => {
-            if (!confirm('למחוק את האירוע כולו?')) return;
-            const undo = store.deleteEvent(fam.id, ev.id);
-            onClose();
-            go('#/');
-            toast('האירוע נמחק', undo);
-          }}
+          onClick={() =>
+            ask('למחוק את האירוע כולו?', 'מחיקה', () => {
+              const undo = store.deleteEvent(fam.id, ev.id);
+              onClose();
+              go('');
+              toast('האירוע נמחק', undo);
+            })
+          }
         >
           🗑️ מחיקת האירוע
         </button>

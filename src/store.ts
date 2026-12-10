@@ -27,7 +27,9 @@ function load(): State {
 }
 
 function commit() {
-  localStorage.setItem(KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {}
   subs.forEach((f) => f());
 }
 export const subscribe = (f: () => void) => {
@@ -67,19 +69,53 @@ export function createFamily(name: string, myName: string): string {
   return id;
 }
 
-export function joinFamily(code: string, myName: string): { ok: true } | { ok: false; error: string } {
+export const lookupFamily = (code: string) => state.families[normalizeCode(code)] ?? null;
+
+export type Identity = { key: string; name: string; kind: 'member' | 'placeholder'; id?: string };
+
+/** כל מי שכבר "קיים" במשפחה: חברים שהצטרפו + שמות שהוזנו ידנית בשורות (עוד בלי מכשיר). */
+export function identities(fam: Family): Identity[] {
+  const list: Identity[] = Object.entries(fam.members).map(([id, name]) => ({ key: 'm:' + id, name, kind: 'member', id }));
+  const have = new Set(list.map((i) => i.name.trim().toLowerCase()));
+  for (const ev of fam.events)
+    for (const sec of ev.sections)
+      for (const sl of sec.slots)
+        if (sl.by && !sl.by.id && !have.has(sl.by.name.trim().toLowerCase())) {
+          have.add(sl.by.name.trim().toLowerCase());
+          list.push({ key: 'p:' + sl.by.name, name: sl.by.name, kind: 'placeholder' });
+        }
+  return list;
+}
+
+export const nameTaken = (fam: Family, name: string, exceptId?: string) =>
+  identities(fam).some((i) => i.name.trim().toLowerCase() === name.trim().toLowerCase() && (exceptId === undefined || i.id !== exceptId));
+
+export type JoinPick = { kind: 'member'; id: string } | { kind: 'placeholder'; name: string } | { kind: 'new'; name: string };
+
+export function joinFamily(code: string, pick: JoinPick): { ok: true } | { ok: false; error: string } {
   const id = normalizeCode(code);
   const fam = state.families[id];
   if (!fam) return { ok: false, error: 'לא נמצאה משפחה עם הקוד הזה' };
-  const existing = state.memberships.find((m) => m.familyId === id);
-  if (existing) {
+  if (state.memberships.some((m) => m.familyId === id)) {
     state.activeFamilyId = id;
     commit();
     return { ok: true };
   }
-  const myId = uid();
-  fam.members[myId] = myName.trim();
-  state.memberships.push({ familyId: id, myId, myName: myName.trim() });
+  let myId: string;
+  if (pick.kind === 'member') {
+    myId = pick.id;
+  } else {
+    const name = pick.name.trim();
+    if (!name) return { ok: false, error: 'צריך שם' };
+    if (pick.kind === 'new' && nameTaken(fam, name)) return { ok: false, error: 'השם הזה כבר קיים בקבוצה' };
+    myId = uid();
+    fam.members[myId] = name;
+    if (pick.kind === 'placeholder')
+      for (const ev of fam.events)
+        for (const sec of ev.sections)
+          for (const sl of sec.slots) if (sl.by && !sl.by.id && sl.by.name === name) sl.by = { id: myId, name };
+  }
+  state.memberships.push({ familyId: id, myId, myName: fam.members[myId] });
   state.activeFamilyId = id;
   commit();
   return { ok: true };
@@ -96,13 +132,15 @@ export function leaveFamily(id: string) {
   commit();
 }
 
-export function renameMe(familyId: string, name: string) {
+export function renameMe(familyId: string, name: string): { ok: true } | { ok: false; error: string } {
   const m = state.memberships.find((x) => x.familyId === familyId);
   const fam = state.families[familyId];
-  if (!m || !fam || !name.trim()) return;
+  if (!m || !fam || !name.trim()) return { ok: false, error: 'צריך שם' };
+  if (nameTaken(fam, name, m.myId)) return { ok: false, error: 'השם הזה כבר קיים בקבוצה' };
   m.myName = name.trim();
   fam.members[m.myId] = name.trim();
   commit();
+  return { ok: true };
 }
 
 export function renameFamily(familyId: string, name: string) {
@@ -216,7 +254,9 @@ export function deleteTemplate(famId: string, id: string) {
 }
 
 export function resetDemo() {
-  localStorage.removeItem(KEY);
+  try {
+    localStorage.removeItem(KEY);
+  } catch {}
   state = load();
   commit();
 }

@@ -54,3 +54,26 @@ export const Switch = ({ on, onChange, children }: { on: boolean; onChange: (v: 
 );
 
 export const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase();
+
+// ---- חלון אישור פנימי (במקום confirm של הדפדפן) ----
+let askFn: ((q: { msg: string; yes: string; run: () => void } | null) => void) | null = null;
+export const ask = (msg: string, yes: string, run: () => void) => askFn?.({ msg, yes, run });
+export function ConfirmHost() {
+  const [q, setQ] = useState<{ msg: string; yes: string; run: () => void } | null>(null);
+  useEffect(() => {
+    askFn = setQ;
+    return () => void (askFn = null);
+  }, []);
+  if (!q) return null;
+  return (
+    <Sheet onClose={() => setQ(null)}>
+      <h2 style="font-size:18px">{q.msg}</h2>
+      <button class="btn block" style="background:#c0392b" onClick={() => (setQ(null), q.run())}>
+        {q.yes}
+      </button>
+      <button class="btn ghost block" onClick={() => setQ(null)}>
+        ביטול
+      </button>
+    </Sheet>
+  );
+}
