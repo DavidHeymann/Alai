@@ -38,6 +38,7 @@ export type Family = {
   id: string; // הקוד
   name: string;
   members: Record<string, string>; // memberId -> שם
+  people?: string[]; // שמות שקיימים ברשימה גם בלי מכשיר (למשל סבתא)
   events: EventDoc[];
   templates: Template[];
   loaded?: boolean; // הגיעו נתונים מהמסד

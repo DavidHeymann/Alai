@@ -65,7 +65,7 @@ function watch(id: string) {
     family: (d) => {
       const f = ensure(id);
       if (!d) f.missing = true;
-      else Object.assign(f, { name: d.name, members: d.members, loaded: true, missing: false });
+      else Object.assign(f, { name: d.name, members: d.members, people: d.people, loaded: true, missing: false });
       commit();
     },
     events: (l) => ((ensure(id).events = l), commit()),
@@ -132,7 +132,7 @@ export async function previewFamily(code: string): Promise<Family | null> {
   const d = await remote.getFamily(id);
   if (!d) return null;
   const f = ensure(id);
-  Object.assign(f, { name: d.name, members: d.members, loaded: true, missing: false });
+  Object.assign(f, { name: d.name, members: d.members, people: d.people, loaded: true, missing: false });
   f.events = await remote.getEvents(id);
   commit();
   return f;
@@ -144,6 +144,11 @@ export type Identity = { key: string; name: string; kind: 'member' | 'placeholde
 export function identities(fam: Family): Identity[] {
   const list: Identity[] = Object.entries(fam.members).map(([id, name]) => ({ key: 'm:' + id, name, kind: 'member', id }));
   const have = new Set(list.map((i) => i.name.trim().toLowerCase()));
+  for (const n of fam.people ?? [])
+    if (!have.has(n.trim().toLowerCase())) {
+      have.add(n.trim().toLowerCase());
+      list.push({ key: 'p:' + n, name: n, kind: 'placeholder' });
+    }
   for (const ev of fam.events)
     for (const sec of ev.sections)
       for (const sl of sec.slots)

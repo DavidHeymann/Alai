@@ -77,6 +77,7 @@ export function seedFamily(): Family {
     id: SEED_CODE,
     name: 'משפחת היימן',
     members: {},
+    people: ['אבנר', 'נויה', 'נעה', 'סבתא'],
     events: [event],
     templates: [],
   };
