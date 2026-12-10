@@ -1,0 +1,59 @@
+name: Build Android APK
+
+# רץ רק כשמשתנה מעטפת האנדרואיד (האתר עצמו נטען חי באפליקציה ולא דורש APK חדש)
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'capacitor.config.ts', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Build signed APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          VC=$(cat android/VERSION)
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/alai.keystore"
+          npx cap sync android
+          cd android
+          for i in 1 2 3 4; do
+            ALAI_KEYSTORE="$RUNNER_TEMP/alai.keystore" ALAI_KEYSTORE_PASSWORD="$KS_PW" \
+              ./gradlew assembleRelease -PalaiVersionCode=$VC -PalaiVersionName=1.0.$VC --no-daemon && break
+            [ $i = 4 ] && exit 1
+            echo "Gradle failed (attempt $i), retrying in 60s"; sleep 60
+          done
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/alai.apk"
+      - name: Publish APK as a release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view apk >/dev/null 2>&1 || gh release create apk --title "Android APK" --notes "Latest signed APK"
+          gh release upload apk alai.apk --clobber
+      - name: Redeploy the site so it serves the new APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml
