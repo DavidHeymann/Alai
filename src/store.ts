@@ -1,6 +1,7 @@
 import { BUILTIN_TEMPLATES, makeCode, normalizeCode, uid } from './data';
 import * as remote from './remote';
 import { seedFamily, SEED_CODE } from './seed';
+import type { Plan } from './editplan';
 import { type BulkItem, type BulkResult, type BulkSection } from './bulk';
 import type { Claim, EventDoc, Family, Membership, Section, Slot, Template } from './types';
 
@@ -404,6 +405,34 @@ export function deleteSection(famId: string, evId: string, secId: string): () =>
       ev.sections.splice(Math.min(g.idx, ev.sections.length), 0, g.s);
       R(() => remote.putSection(famId, evId, g.s));
     }
+    commit();
+  };
+}
+
+/** מחיל תוצאה של עריכה כטקסט (planEdit). מחזיר ביטול. */
+export function applyPlan(famId: string, evId: string, plan: Plan): () => void {
+  const ev = findEvent(famId, evId);
+  if (!ev) return () => {};
+  const before = JSON.parse(JSON.stringify(ev.sections)) as Section[];
+  const finalIds = new Set(plan.final.map((s) => s.id));
+  const newIds = new Set(plan.sectionOps.filter((o) => o.kind === 'new').map((o) => o.sec.id));
+  ev.sections = plan.final;
+  for (const s of before) if (!finalIds.has(s.id)) R(() => remote.removeSection(famId, evId, s.id));
+  for (const o of plan.sectionOps) R(() => (o.kind === 'new' ? remote.putSection(famId, evId, o.sec) : remote.patchSectionOrder(famId, evId, o.sec.id, o.sec.order)));
+  for (const o of plan.slotOps) {
+    if (newIds.has(o.secId)) continue;
+    const sl = o.slot;
+    if (o.kind === 'new') R(() => remote.putSlots(famId, evId, o.secId, [sl]));
+    else if (o.kind === 'remove') R(() => remote.removeSlot(famId, evId, o.secId, sl.id));
+    else if (o.kind === 'by') R(() => remote.patchSlot(famId, evId, o.secId, sl.id, { by: sl.by, at: sl.at }));
+    else R(() => remote.patchSlot(famId, evId, o.secId, sl.id, { order: sl.order }));
+  }
+  commit();
+  return () => {
+    const beforeIds = new Set(before.map((s) => s.id));
+    for (const s of plan.final) if (!beforeIds.has(s.id)) R(() => remote.removeSection(famId, evId, s.id));
+    for (const s of before) R(() => remote.putSection(famId, evId, s));
+    ev.sections = before;
     commit();
   };
 }

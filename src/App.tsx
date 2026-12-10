@@ -2,6 +2,7 @@ import { useEffect, useReducer, useState } from 'preact/hooks';
 import { APP_NAME } from './config';
 import { LABELS, prettyCode } from './data';
 import { bulkCount, parseBulk } from './bulk';
+import { planEdit, renderEvent, type Plan } from './editplan';
 import { formatWhen, type DateMode } from './dates';
 import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
 import * as store from './store';
@@ -646,7 +647,7 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
             ＋ חלק חדש
           </button>
           <button class="btn soft" style="flex:1" onClick={() => (setBulkFor(undefined), setMenu('bulk'))}>
-            ⚡ הוספה מהירה
+            ✏️ עריכה כטקסט
           </button>
         </div>
       </div>
@@ -659,7 +660,7 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
       {menu === 'tpl' && <SaveTemplateSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
       {menu === 'share' && <ShareSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
       {menu === 'newsec' && <SectionSheet title="חלק חדש" ev={ev} onClose={() => setMenu(null)} onSave={(t, parent) => store.addSection(fam.id, ev.id, t, parent)} />}
-      {menu === 'bulk' && <BulkSheet fam={fam} ev={ev} target={bulkFor} onClose={() => setMenu(null)} />}
+      {menu === 'bulk' && (bulkFor ? <BulkSheet fam={fam} ev={ev} target={bulkFor} onClose={() => setMenu(null)} /> : <EditTextSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />)}
       {secMenu && (
         <SectionMenu
           fam={fam}
@@ -919,6 +920,89 @@ function BulkSheet({ fam, ev, target, onClose }: { fam: Family; ev: EventDoc; ta
   );
 }
 
+function EditTextSheet({ fam, ev, onClose }: { fam: Family; ev: EventDoc; onClose: () => void }) {
+  const who = (c: Claim) => store.displayName(fam, c);
+  const [orig] = useState(() => renderEvent(ev, who));
+  const [text, setText] = useState(orig);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const check = () => setPlan(planEdit(ev, text, who, (n) => store.findClaim(fam, n)));
+
+  if (plan) {
+    const removedItems = plan.removedSections.reduce((a, s) => a + s.slots.length, 0) + plan.removedSlots.length;
+    const claimed = (sl: Slot) => (sl.by ? ` (משובץ: ${who(sl.by)})` : '');
+    return (
+      <Sheet onClose={onClose}>
+        <h2>לאשר את השינויים?</h2>
+        {plan.empty ? (
+          <p class="muted">לא שונה כלום.</p>
+        ) : (
+          <div style="display:grid;gap:10px;max-height:52vh;overflow:auto;font-size:15px">
+            {(plan.removedSections.length > 0 || plan.removedSlots.length > 0) && (
+              <div>
+                <b style="color:#c0392b">🗑️ יימחקו ({plan.removedSections.length ? `${plan.removedSections.length} חלקים, ` : ''}{removedItems} שורות)</b>
+                {plan.removedSections.map((s) => (
+                  <div>• חלק "{s.path}"{s.slots.length ? ` עם ${s.slots.length} שורות${s.slots.some((x) => x.by) ? ` (${s.slots.filter((x) => x.by).length} משובצות!)` : ''}` : ''}</div>
+                ))}
+                {plan.removedSlots.map((r) => (
+                  <div>• {r.slot.dish ? `${r.slot.label} · ${r.slot.dish}` : r.slot.label}{claimed(r.slot)} <span class="muted">— {r.path}</span></div>
+                ))}
+              </div>
+            )}
+            {(plan.addedSections.length > 0 || plan.addedSlots.length > 0) && (
+              <div>
+                <b style="color:var(--green)">➕ יתווספו</b>
+                {plan.addedSections.map((s) => (
+                  <div>• חלק "{s}"</div>
+                ))}
+                {plan.addedSlots.map((r) => (
+                  <div>• {r.text}{r.who ? ` (משובץ: ${r.who})` : ''} <span class="muted">— {r.path}</span></div>
+                ))}
+              </div>
+            )}
+            {plan.whoChanges.length > 0 && (
+              <div>
+                <b>🔁 שיבוץ ישתנה</b>
+                {plan.whoChanges.map((w) => (
+                  <div>• {w.text}: {w.from || 'פנוי'} ← {w.to || 'פנוי'}</div>
+                ))}
+              </div>
+            )}
+            {plan.reordered && <div><b>↕️ הסדר ישתנה</b></div>}
+          </div>
+        )}
+        <div class="row" style="gap:8px">
+          <button class="btn soft" style="flex:1" onClick={() => setPlan(null)}>חזרה לעריכה</button>
+          {!plan.empty && (
+            <button
+              class={'btn' + (removedItems ? ' danger' : '')}
+              style="flex:1"
+              onClick={() => {
+                const undo = store.applyPlan(fam.id, ev.id, plan);
+                onClose();
+                toast('השינויים נשמרו', undo);
+              }}
+            >
+              אישור ושמירה
+            </button>
+          )}
+        </div>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet onClose={onClose}>
+      <h2>✏️ עריכה כטקסט</h2>
+      <p class="muted" style="margin:0;font-size:14px">
+        כל חלק מסתיים ב־<b>:</b> ואחריו השורות שלו, שורה לכל פריט (או כמה בשורה עם <b>פסיק</b>). שורה מוזחת = חלק בתוך חלק. <b>"פריט - שם"</b> = משובץ. מוחקים שורה כדי למחוק. לפני השמירה תראה מה בדיוק ישתנה.
+      </p>
+      <textarea class="input" rows={14} dir="rtl" value={text} onInput={(e) => setText(e.currentTarget.value)} style="font-family:inherit;line-height:1.6" />
+      <button class="btn block" disabled={text === orig} onClick={check}>
+        בדיקה ושמירה
+      </button>
+    </Sheet>
+  );
+}
+
 function SectionMenu({ fam, ev, secId, onClose, onBulk }: { fam: Family; ev: EventDoc; secId: string; onClose: () => void; onBulk: (id: string) => void }) {
   const [mode, setMode] = useState<'' | 'rename' | 'sub' | 'move'>('');
   const s = ev.sections.find((x) => x.id === secId);
@@ -969,7 +1053,7 @@ function EventMenu({ fam, ev, onClose, go: to }: { fam: Family; ev: EventDoc; on
       <h2>{ev.title}</h2>
       <div class="menu">
         <button onClick={() => to('share')}>📤 שיתוף וייצוא</button>
-        <button onClick={() => to('bulk')}>⚡ הוספה מהירה (חלקים ושורות מטקסט)</button>
+        <button onClick={() => to('bulk')}>✏️ עריכה כטקסט (הוספה, מחיקה וסידור)</button>
         <button onClick={() => to('edit')}>✏️ עריכת פרטי האירוע</button>
         <button
           onClick={() => {

@@ -90,6 +90,7 @@ export const removeEvent = (famId: string, evId: string) => deleteDoc(evRef(famI
 export const putSection = (f: string, e: string, s: Section) => updateDoc(evRef(f, e), { [`sections.${s.id}`]: sectionOut(s) });
 export const patchSection = (f: string, e: string, secId: string, title: string) => updateDoc(evRef(f, e), { [`sections.${secId}.title`]: title });
 export const setSectionParent = (f: string, e: string, secId: string, parent: string | null) => updateDoc(evRef(f, e), { [`sections.${secId}.parent`]: parent ?? deleteField() });
+export const patchSectionOrder = (f: string, e: string, secId: string, order: number) => updateDoc(evRef(f, e), { [`sections.${secId}.order`]: order });
 export const removeSection = (f: string, e: string, secId: string) => updateDoc(evRef(f, e), { [`sections.${secId}`]: deleteField() });
 
 export function putSlots(f: string, e: string, secId: string, slots: Slot[]) {
