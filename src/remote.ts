@@ -21,6 +21,8 @@ export const ready: Promise<void> = enabled
         localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
         ignoreUndefinedProperties: true,
       });
+      if (FIREBASE_CONFIG!.measurementId)
+        import('firebase/analytics').then(async (a) => (await a.isSupported()) && a.getAnalytics(app)).catch(() => {});
       return signInAnonymously(getAuth(app)).then((c) => void (uidValue = c.user.uid));
     })()
   : Promise.resolve();
@@ -51,9 +53,9 @@ const famRef = (id: string) => doc(db, 'families', id);
 const evRef = (f: string, e: string) => doc(db, 'families', f, 'events', e);
 
 // ---------- קריאה ----------
-export async function getFamily(id: string): Promise<{ name: string; members: Record<string, string>; people: string[] } | null> {
+export async function getFamily(id: string): Promise<{ name: string; members: Record<string, string>; people: string[]; seen: Record<string, number> } | null> {
   const s = await getDoc(famRef(id));
-  return s.exists() ? { name: s.data().name ?? '', members: s.data().members ?? {}, people: s.data().people ?? [] } : null;
+  return s.exists() ? { name: s.data().name ?? '', members: s.data().members ?? {}, people: s.data().people ?? [], seen: s.data().seen ?? {} } : null;
 }
 export async function getEvents(id: string): Promise<EventDoc[]> {
   const s = await getDocs(collection(db, 'families', id, 'events'));
@@ -62,10 +64,10 @@ export async function getEvents(id: string): Promise<EventDoc[]> {
 
 export function watchFamily(
   id: string,
-  h: { family: (d: { name: string; members: Record<string, string>; people: string[] } | null) => void; events: (l: EventDoc[]) => void; templates: (l: Template[]) => void },
+  h: { family: (d: { name: string; members: Record<string, string>; people: string[]; seen: Record<string, number> } | null) => void; events: (l: EventDoc[]) => void; templates: (l: Template[]) => void },
 ) {
   const un = [
-    onSnapshot(famRef(id), (s) => h.family(s.exists() ? { name: s.data().name ?? '', members: s.data().members ?? {}, people: s.data().people ?? [] } : null), reportError),
+    onSnapshot(famRef(id), (s) => h.family(s.exists() ? { name: s.data().name ?? '', members: s.data().members ?? {}, people: s.data().people ?? [], seen: s.data().seen ?? {} } : null), reportError),
     onSnapshot(collection(db, 'families', id, 'events'), (s) => h.events(s.docs.map((d) => eventIn(d.id, d.data())).sort((a, b) => b.createdAt - a.createdAt)), reportError),
     onSnapshot(collection(db, 'families', id, 'templates'), (s) => h.templates(s.docs.map((d) => templateIn(d.id, d.data(), 'family'))), reportError),
   ];
@@ -77,6 +79,7 @@ export const watchPublicTemplates = (cb: (l: Template[]) => void) =>
 
 // ---------- כתיבה: משפחה ----------
 export const createFamilyDoc = (id: string, name: string, members: Record<string, string>, people: string[] = []) => setDoc(famRef(id), { name, members, people, createdAt: Date.now() });
+export const touchSeen = (famId: string, memberId: string) => updateDoc(famRef(famId), { [`seen.${memberId}`]: Date.now() });
 export const setMember = (famId: string, memberId: string, name: string) => updateDoc(famRef(famId), { [`members.${memberId}`]: name });
 export const setFamilyName = (famId: string, name: string) => updateDoc(famRef(famId), { name });
 

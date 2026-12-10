@@ -337,6 +337,7 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
               )}
               {editing === f.id && nmErr && <div style="color:#c0392b;font-weight:600;margin-top:6px">{nmErr}</div>}
               {codeFor === f.id && <InviteBox fam={f} />}
+              <Activity fam={f} meId={m.myId} />
             </div>
           );
         })}
@@ -345,6 +346,42 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
         ➕ יצירה או הצטרפות למשפחה נוספת
       </button>
     </Sheet>
+  );
+}
+
+function ago(t?: number) {
+  if (!t) return 'עוד לא נראה';
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 10) return 'עכשיו';
+  if (m < 60) return `לפני ${m} דקות`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return h === 1 ? 'לפני שעה' : `לפני ${h} שעות`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'אתמול' : `לפני ${d} ימים`;
+}
+
+function Activity({ fam, meId }: { fam: Family; meId: string }) {
+  const [open, setOpen] = useState(false);
+  const rows = Object.entries(fam.members)
+    .map(([id, name]) => ({ id, name, t: id === meId ? Date.now() : fam.seen?.[id] }))
+    .sort((a, b) => (b.t ?? 0) - (a.t ?? 0));
+  return (
+    <div style="margin-top:8px">
+      <button class="btn soft" onClick={() => setOpen(!open)}>
+        {open ? 'הסתר' : '👀 מי נכנס לאחרונה'}
+      </button>
+      {open && (
+        <div style="margin-top:8px;display:grid;gap:4px">
+          {rows.map((r) => (
+            <div class="row" style="justify-content:space-between">
+              <span>{r.name}</span>
+              <span class="muted">{r.id === meId ? 'אני' : ago(r.t)}</span>
+            </div>
+          ))}
+          <div class="muted" style="font-size:13px">נספר מרגע שהאפליקציה עודכנה. מי שעוד לא נכנס מאז יופיע כ"עוד לא נראה".</div>
+        </div>
+      )}
+    </div>
   );
 }
 

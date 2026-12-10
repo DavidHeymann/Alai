@@ -65,7 +65,7 @@ function watch(id: string) {
     family: (d) => {
       const f = ensure(id);
       if (!d) f.missing = true;
-      else Object.assign(f, { name: d.name, members: d.members, people: d.people, loaded: true, missing: false });
+      else Object.assign(f, { name: d.name, members: d.members, people: d.people, seen: d.seen, loaded: true, missing: false });
       commit();
     },
     events: (l) => ((ensure(id).events = l), commit()),
@@ -73,11 +73,21 @@ function watch(id: string) {
   });
 }
 
+let lastTouch = 0;
+/** מעדכן "נראה לאחרונה" (לכל היותר פעם ב-10 דקות) */
+function touchAll() {
+  if (Date.now() - lastTouch < 10 * 60 * 1000) return;
+  lastTouch = Date.now();
+  state.memberships.forEach((m) => remote.touchSeen(m.familyId, m.myId).catch(() => {}));
+}
+
 export function start() {
   if (!isRemote) return;
   remote.ready
     .then(() => {
       state.memberships.forEach((m) => watch(m.familyId));
+      touchAll();
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && touchAll());
       remote.watchPublicTemplates((l) => ((state.publicTemplates = l), commit()));
     })
     .catch(remote.reportError);
@@ -194,6 +204,8 @@ export function joinFamily(code: string, pick: JoinPick): { ok: true } | { ok: f
   state.activeFamilyId = id;
   commit();
   watch(id);
+  lastTouch = 0;
+  if (isRemote) remote.ready.then(touchAll);
   return { ok: true };
 }
 
