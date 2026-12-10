@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@fontsource-variable/heebo": "^5.1.0",
+    "firebase": "^13.5.0",
     "preact": "^10.24.0"
   },
   "devDependencies": {

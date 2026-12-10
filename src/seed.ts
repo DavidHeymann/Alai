@@ -14,9 +14,10 @@ const s = (label: string, dish: string, by?: string, note?: string): Slot => ({
   label,
   dish,
   by: by ? { name: by } : null,
+  order: 0,
   ...(note ? { note } : {}),
 });
-const sec = (title: string, slots: Slot[]): Section => ({ id: uid(), title, slots });
+const sec = (title: string, slots: Slot[]): Section => ({ id: uid(), title, order: 0, slots: slots.map((x, i) => ({ ...x, order: (i + 1) * 1000 })) });
 
 export const SEED_CODE = 'HYM4N7K2';
 
@@ -29,7 +30,7 @@ export function seedFamily(): Family {
     note: 'כל משפחה מביאה מנה עיקרית + תוספת. בשבת גם ימי הולדת לדרור ורותם 🎂. אפשר להגיע לווילה מיום שישי ב־13:00.',
     archived: false,
     createdAt: Date.now(),
-    sections: [
+    sections: ([
       sec('ערב שבת (בשרי)', [
         s('מנה ראשונה', 'מרק עוף', AMA),
         s('עיקרית', 'עוף', DAVID),
@@ -69,7 +70,7 @@ export function seedFamily(): Family {
         s('אחר', 'צימר – 2 חדרים + סלון'),
         s('אחר', 'חדר בודד (לרווקים)'),
       ]),
-    ],
+    ] as Section[]).map((x, i) => ({ ...x, order: (i + 1) * 1000 })),
   };
 
   return {

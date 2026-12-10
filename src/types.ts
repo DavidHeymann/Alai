@@ -6,9 +6,10 @@ export type Slot = {
   dish: string; // מה מביאים (יכול להיות ריק = עדיין לא נקבע)
   by: Claim | null; // null = פנוי
   note?: string;
+  order: number;
 };
 
-export type Section = { id: string; title: string; slots: Slot[] };
+export type Section = { id: string; title: string; order: number; slots: Slot[] };
 
 export type EventDoc = {
   id: string;
@@ -30,6 +31,7 @@ export type Template = {
   description?: string;
   sections: TemplateSection[];
   scope: 'builtin' | 'family' | 'all';
+  owner?: string;
 };
 
 export type Family = {
@@ -38,6 +40,8 @@ export type Family = {
   members: Record<string, string>; // memberId -> שם
   events: EventDoc[];
   templates: Template[];
+  loaded?: boolean; // הגיעו נתונים מהמסד
+  missing?: boolean; // הקוד לא קיים במסד
 };
 
 export type Membership = { familyId: string; myId: string; myName: string };

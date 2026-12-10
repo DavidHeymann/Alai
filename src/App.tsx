@@ -25,8 +25,15 @@ export function App() {
   const me = store.activeMembership();
   const fam = store.activeFamily();
 
+  useEffect(() => {
+    const f = () => toast('לא הצלחתי לסנכרן. בדוק חיבור, השינויים יישמרו כשיחזור');
+    addEventListener('remote-error', f);
+    return () => removeEventListener('remote-error', f);
+  }, []);
+
   let body;
-  if (!me || !fam) body = <Welcome />;
+  if (!me) body = <Welcome />;
+  else if (!fam || (store.isRemote && !fam.loaded)) body = <Loading missing={!!fam?.missing} familyId={me.familyId} />;
   else {
     const m = hash.match(/^#e-(.+)$/);
     const ev = m && fam.events.find((e) => e.id === m[1]);
@@ -41,6 +48,23 @@ export function App() {
   );
 }
 
+function Loading({ missing, familyId }: { missing: boolean; familyId: string }) {
+  return (
+    <div class="welcome">
+      <img class="logo" src="./icon.svg" alt="" />
+      {missing ? (
+        <>
+          <h1 style="font-size:20px">המשפחה לא נמצאה</h1>
+          <p>ייתכן שהקוד שונה או שהמשפחה נמחקה.</p>
+          <button class="btn block" onClick={() => store.leaveFamily(familyId)}>הסרה מהרשימה</button>
+        </>
+      ) : (
+        <p>טוען…</p>
+      )}
+    </div>
+  );
+}
+
 // ---------- כניסה ----------
 function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }) {
   const [mode, setMode] = useState<'start' | 'create' | 'code' | 'who'>('start');
@@ -52,10 +76,19 @@ function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }
 
   const finish = () => (go(''), onDone?.());
 
-  const nextFromCode = () => {
-    if (!store.lookupFamily(code)) return setErr('לא נמצאה משפחה עם הקוד הזה');
-    setErr('');
-    setMode('who');
+  const [busy, setBusy] = useState(false);
+  const nextFromCode = async () => {
+    setBusy(true);
+    try {
+      const f = await store.previewFamily(code);
+      if (!f) return setErr('לא נמצאה משפחה עם הקוד הזה');
+      setErr('');
+      setMode('who');
+    } catch {
+      setErr('אין חיבור. נסה שוב');
+    } finally {
+      setBusy(false);
+    }
   };
   const join = (pick: store.JoinPick) => {
     const r = store.joinFamily(code, pick);
@@ -79,7 +112,7 @@ function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }
         <>
           <button class="btn block" onClick={() => setMode('create')}>➕ פתיחת משפחה חדשה</button>
           <button class="btn soft block" onClick={() => setMode('code')}>🔑 הצטרפות עם קוד</button>
-          {!asSheet && (
+          {!asSheet && !store.isRemote && (
             <button class="btn ghost block" onClick={() => (setCode(store.demoCode), setMode('who'))}>
               לראות דוגמה (משפחת היימן)
             </button>
@@ -96,9 +129,23 @@ function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }
             <label>השם שלך</label>
             <input class="input" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="איך יקראו לך כאן" />
           </div>
-          <button class="btn block" disabled={!fname.trim() || !name.trim()} onClick={() => (store.createFamily(fname, name), finish())}>
-            יצירה
+          <button
+            class="btn block"
+            disabled={!fname.trim() || !name.trim() || busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await store.createFamily(fname, name);
+                finish();
+              } catch {
+                setErr('לא הצלחתי ליצור. בדוק חיבור ונסה שוב');
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'יוצר…' : 'יצירה'}
           </button>
+          {err && <div style="color:#c0392b;font-weight:600">{err}</div>}
         </>
       )}
       {mode === 'code' && (
@@ -108,8 +155,8 @@ function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }
             <input class="input code-input" value={code} maxLength={9} onInput={(e) => (setCode(e.currentTarget.value), setErr(''))} placeholder="XXXX-XXXX" autocapitalize="characters" />
           </div>
           {err && <div style="color:#c0392b;font-weight:600">{err}</div>}
-          <button class="btn block" disabled={code.trim().length < 8} onClick={nextFromCode}>
-            המשך
+          <button class="btn block" disabled={code.trim().length < 8 || busy} onClick={nextFromCode}>
+            {busy ? 'בודק…' : 'המשך'}
           </button>
         </>
       )}
