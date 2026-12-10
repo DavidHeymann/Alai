@@ -6,6 +6,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { FIREBASE_CONFIG } from './firebase-config';
+import { eventOut, sectionOut, slotOut } from './serialize';
 import type { EventDoc, Section, Slot, Template } from './types';
 
 export const enabled = !!FIREBASE_CONFIG;
@@ -30,13 +31,6 @@ export const reportError = (e: unknown) => {
 };
 
 // ---------- המרות ----------
-const slotOut = (s: Slot) => ({ label: s.label, dish: s.dish, order: s.order, by: s.by ?? null, ...(s.note ? { note: s.note } : {}) });
-const sectionOut = (s: Section) => ({ title: s.title, order: s.order, slots: Object.fromEntries(s.slots.map((x) => [x.id, slotOut(x)])) });
-const eventOut = (e: EventDoc) => ({
-  title: e.title, when: e.when ?? '', where: e.where ?? '', note: e.note ?? '', archived: e.archived, createdAt: e.createdAt,
-  sections: Object.fromEntries(e.sections.map((s) => [s.id, sectionOut(s)])),
-});
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function eventIn(id: string, d: any): EventDoc {
   const sections: Section[] = Object.entries<any>(d.sections ?? {})
