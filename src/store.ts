@@ -65,7 +65,7 @@ function watch(id: string) {
     family: (d) => {
       const f = ensure(id);
       if (!d) f.missing = true;
-      else Object.assign(f, { name: d.name, members: d.members, people: d.people, seen: d.seen, loaded: true, missing: false });
+      else Object.assign(f, { name: d.name, members: d.members, people: d.people, loaded: true, missing: false });
       commit();
     },
     events: (l) => ((ensure(id).events = l), commit()),
@@ -73,21 +73,11 @@ function watch(id: string) {
   });
 }
 
-let lastTouch = 0;
-/** מעדכן "נראה לאחרונה" (לכל היותר פעם ב-10 דקות) */
-function touchAll() {
-  if (Date.now() - lastTouch < 10 * 60 * 1000) return;
-  lastTouch = Date.now();
-  state.memberships.forEach((m) => remote.touchSeen(m.familyId, m.myId).catch(() => {}));
-}
-
 export function start() {
   if (!isRemote) return;
   remote.ready
     .then(() => {
       state.memberships.forEach((m) => watch(m.familyId));
-      touchAll();
-      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && touchAll());
       remote.watchPublicTemplates((l) => ((state.publicTemplates = l), commit()));
     })
     .catch(remote.reportError);
@@ -204,8 +194,6 @@ export function joinFamily(code: string, pick: JoinPick): { ok: true } | { ok: f
   state.activeFamilyId = id;
   commit();
   watch(id);
-  lastTouch = 0;
-  if (isRemote) remote.ready.then(touchAll);
   return { ok: true };
 }
 
@@ -337,7 +325,7 @@ export function addSlots(famId: string, evId: string, secId: string, draft: { la
   const added: Slot[] = [];
   const base = Date.now();
   for (let i = 0; i < count; i++)
-    added.push({ id: uid(), label: draft.label, dish: draft.dish.trim(), by: i === 0 ? draft.by : null, order: base + i, ...(draft.note ? { note: draft.note } : {}) });
+    added.push({ id: uid(), label: draft.label, dish: draft.dish.trim(), by: i === 0 ? draft.by : null, at: Date.now(), order: base + i, ...(draft.note ? { note: draft.note } : {}) });
   s.slots.push(...added);
   R(() => remote.putSlots(famId, evId, secId, added));
   commit();
@@ -346,6 +334,7 @@ export function addSlots(famId: string, evId: string, secId: string, draft: { la
 export function updateSlot(famId: string, evId: string, secId: string, slotId: string, patch: Partial<Omit<Slot, 'id'>>) {
   const sl = findEvent(famId, evId)?.sections.find((x) => x.id === secId)?.slots.find((x) => x.id === slotId);
   if (!sl) return;
+  patch = { ...patch, at: Date.now() };
   Object.assign(sl, patch);
   R(() => remote.patchSlot(famId, evId, secId, slotId, patch));
   commit();

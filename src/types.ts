@@ -5,6 +5,7 @@ export type Slot = {
   label: string; // קטגוריה: עיקרית / תוספת / סלט / ציוד ...
   dish: string; // מה מביאים (יכול להיות ריק = עדיין לא נקבע)
   by: Claim | null; // null = פנוי
+  at?: number; // מתי עודכן לאחרונה
   note?: string;
   order: number;
 };
@@ -38,7 +39,6 @@ export type Family = {
   id: string; // הקוד
   name: string;
   members: Record<string, string>; // memberId -> שם
-  seen?: Record<string, number>; // memberId -> מתי נראה לאחרונה
   people?: string[]; // שמות שקיימים ברשימה גם בלי מכשיר (למשל סבתא)
   events: EventDoc[];
   templates: Template[];
