@@ -1,0 +1,751 @@
+import { useEffect, useReducer, useState } from 'preact/hooks';
+import { APP_NAME } from './config';
+import { LABELS, prettyCode } from './data';
+import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
+import * as store from './store';
+import type { Claim, EventDoc, Family, Membership, Slot, Template } from './types';
+import { initial, Sheet, Switch, toast, ToastHost } from './ui';
+
+// ---------- ניווט פשוט לפי hash (כפתור "אחורה" באנדרואיד עובד) ----------
+const useHash = () => {
+  const [h, setH] = useState(location.hash);
+  useEffect(() => {
+    const f = () => setH(location.hash);
+    addEventListener('hashchange', f);
+    return () => removeEventListener('hashchange', f);
+  }, []);
+  return h;
+};
+const go = (h: string) => (location.hash = h);
+
+export function App() {
+  const [, bump] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => store.subscribe(() => bump(0)), []);
+  const hash = useHash();
+  const me = store.activeMembership();
+  const fam = store.activeFamily();
+
+  let body;
+  if (!me || !fam) body = <Welcome />;
+  else {
+    const m = hash.match(/^#\/e\/(.+)$/);
+    const ev = m && fam.events.find((e) => e.id === m[1]);
+    body = ev ? <EventScreen fam={fam} me={me} ev={ev} /> : <Home fam={fam} me={me} />;
+  }
+  return (
+    <>
+      {body}
+      <ToastHost />
+    </>
+  );
+}
+
+// ---------- כניסה ----------
+function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }) {
+  const [mode, setMode] = useState<'start' | 'create' | 'join'>('start');
+  const [fname, setFname] = useState('');
+  const [code, setCode] = useState('');
+  const [name, setName] = useState(store.activeMembership()?.myName ?? store.memberships()[0]?.myName ?? '');
+  const [err, setErr] = useState('');
+
+  const submit = () => {
+    if (mode === 'create') store.createFamily(fname, name);
+    else {
+      const r = store.joinFamily(code, name);
+      if (!r.ok) return setErr(r.error);
+    }
+    go('#/');
+    onDone?.();
+  };
+
+  const form = (
+    <>
+      {mode === 'start' && (
+        <>
+          <button class="btn block" onClick={() => setMode('create')}>
+            ➕ פתיחת משפחה חדשה
+          </button>
+          <button class="btn soft block" onClick={() => setMode('join')}>
+            🔑 הצטרפות עם קוד
+          </button>
+          {!asSheet && (
+            <button
+              class="btn ghost block"
+              onClick={() => {
+                setCode(store.demoCode);
+                setMode('join');
+              }}
+            >
+              לראות דוגמה (משפחת היימן)
+            </button>
+          )}
+        </>
+      )}
+      {mode === 'create' && (
+        <>
+          <div class="field">
+            <label>שם המשפחה / הקבוצה</label>
+            <input class="input" value={fname} onInput={(e) => setFname(e.currentTarget.value)} placeholder="למשל: משפחת כהן" />
+          </div>
+          <div class="field">
+            <label>השם שלך</label>
+            <input class="input" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="איך יקראו לך כאן" />
+          </div>
+          <button class="btn block" disabled={!fname.trim() || !name.trim()} onClick={submit}>
+            יצירה
+          </button>
+        </>
+      )}
+      {mode === 'join' && (
+        <>
+          <div class="field">
+            <label>קוד המשפחה</label>
+            <input class="input code-input" value={code} maxLength={9} onInput={(e) => (setCode(e.currentTarget.value), setErr(''))} placeholder="XXXX-XXXX" autocapitalize="characters" />
+          </div>
+          <div class="field">
+            <label>השם שלך</label>
+            <input class="input" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="איך יקראו לך כאן" />
+          </div>
+          {err && <div style="color:#c0392b;font-weight:600">{err}</div>}
+          <button class="btn block" disabled={!code.trim() || !name.trim()} onClick={submit}>
+            הצטרפות
+          </button>
+        </>
+      )}
+      {mode !== 'start' && (
+        <button class="btn ghost block" onClick={() => setMode('start')}>
+          חזרה
+        </button>
+      )}
+    </>
+  );
+
+  if (asSheet)
+    return (
+      <Sheet onClose={() => onDone?.()}>
+        <h2>הוספת משפחה</h2>
+        {form}
+      </Sheet>
+    );
+
+  return (
+    <div class="welcome">
+      <img class="logo" src="./icon.svg" alt="" />
+      <h1>{APP_NAME}</h1>
+      <p>מארגנים ביחד: מי מביא מה, בלי בלגן בוואטסאפ</p>
+      {form}
+    </div>
+  );
+}
+
+// ---------- בית ----------
+function Home({ fam, me }: { fam: Family; me: Membership }) {
+  const [sheet, setSheet] = useState<null | 'fam' | 'new' | 'add'>(null);
+  const active = fam.events.filter((e) => !e.archived);
+  const past = fam.events.filter((e) => e.archived);
+
+  return (
+    <>
+      <div class="top">
+        <button class="famswitch" onClick={() => setSheet('fam')}>
+          <span>{fam.name}</span>
+          <span>▾</span>
+        </button>
+        <div class="sp" />
+        <button class="iconbtn" aria-label="אירוע חדש" onClick={() => setSheet('new')}>
+          ＋
+        </button>
+      </div>
+      <div class="page">
+        {active.length === 0 && (
+          <div class="card" style="text-align:center">
+            <div style="font-size:40px">🍽️</div>
+            <h3 style="margin:6px 0">אין אירוע פעיל</h3>
+            <p class="muted" style="margin:0 0 12px">פותחים אירוע חדש מתבנית, או מעתיקים אחד קודם</p>
+            <button class="btn" onClick={() => setSheet('new')}>
+              אירוע חדש
+            </button>
+          </div>
+        )}
+        {active.map((ev, i) => (
+          <EventCard key={ev.id} ev={ev} hero={i === 0} />
+        ))}
+        {past.length > 0 && <div class="h2">היסטוריה</div>}
+        {past.map((ev) => (
+          <EventCard key={ev.id} ev={ev} />
+        ))}
+      </div>
+      {sheet === 'fam' && <FamilySheet fam={fam} onClose={() => setSheet(null)} onAdd={() => setSheet('add')} />}
+      {sheet === 'add' && <Welcome asSheet onDone={() => setSheet(null)} />}
+      {sheet === 'new' && <NewEventSheet fam={fam} onClose={() => setSheet(null)} />}
+    </>
+  );
+}
+
+function EventCard({ ev, hero }: { ev: EventDoc; hero?: boolean }) {
+  const c = store.counts(ev);
+  const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
+  return (
+    <button class={'card tap' + (hero ? ' hero' : '')} onClick={() => go('#/e/' + ev.id)}>
+      <h2 style={hero ? '' : 'margin:0 0 2px;font-size:18px'}>{ev.title}</h2>
+      <div class="muted">{[ev.when, ev.where].filter(Boolean).join(' · ') || ' '}</div>
+      <div class="bar">
+        <i style={`width:${pct}%`} />
+      </div>
+      <div class="muted" style="margin-top:8px;font-size:14px;font-weight:600">
+        {c.total === 0 ? 'עדיין אין פריטים' : c.open === 0 ? 'הכול מסודר 🎉' : `חסרים ${c.open} מתוך ${c.total}`}
+      </div>
+    </button>
+  );
+}
+
+// ---------- החלפת משפחה ----------
+function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void; onAdd: () => void }) {
+  const [codeFor, setCodeFor] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [nm, setNm] = useState('');
+  return (
+    <Sheet onClose={onClose}>
+      <h2>המשפחות שלי</h2>
+      <div style="display:grid;gap:10px">
+        {store.memberships().map((m) => {
+          const f = store.family(m.familyId);
+          if (!f) return null;
+          const cur = f.id === fam.id;
+          return (
+            <div class="card" style={cur ? 'border:2px solid var(--primary)' : ''}>
+              <button style="width:100%;text-align:right" onClick={() => (store.switchFamily(f.id), go('#/'), onClose())}>
+                <b style="font-size:17px">{f.name}</b> {cur && <span class="muted">· פעילה</span>}
+                <div class="muted" style="font-size:14px">אני: {m.myName}</div>
+              </button>
+              {editing === f.id ? (
+                <div class="row" style="margin-top:10px">
+                  <input class="input" value={nm} onInput={(e) => setNm(e.currentTarget.value)} />
+                  <button class="btn" onClick={() => (store.renameMe(f.id, nm), setEditing(null))}>
+                    שמירה
+                  </button>
+                </div>
+              ) : (
+                <div class="row" style="margin-top:8px;flex-wrap:wrap">
+                  <button class="btn soft" onClick={() => (setEditing(f.id), setNm(m.myName))}>
+                    שינוי השם שלי
+                  </button>
+                  <button class="btn soft" onClick={() => setCodeFor(codeFor === f.id ? null : f.id)}>
+                    קוד והזמנה
+                  </button>
+                  <button
+                    class="btn danger"
+                    onClick={() => {
+                      if (confirm(`לצאת מ"${f.name}"? אפשר להצטרף שוב עם הקוד.`)) {
+                        store.leaveFamily(f.id);
+                        go('#/');
+                        onClose();
+                      }
+                    }}
+                  >
+                    יציאה
+                  </button>
+                </div>
+              )}
+              {codeFor === f.id && <InviteBox fam={f} />}
+            </div>
+          );
+        })}
+      </div>
+      <button class="btn block" onClick={onAdd}>
+        ➕ יצירה או הצטרפות למשפחה נוספת
+      </button>
+    </Sheet>
+  );
+}
+
+function InviteBox({ fam }: { fam: Family }) {
+  const msg = `מצטרפים ל"${fam.name}" באפליקציה ${APP_NAME}\nהקוד: ${prettyCode(fam.id)}`;
+  return (
+    <div class="code-box" style="margin-top:12px">
+      <div class="muted" style="font-size:13px">קוד ההצטרפות</div>
+      <div class="c">{prettyCode(fam.id)}</div>
+      <div class="row" style="justify-content:center;margin-top:10px">
+        <button class="btn" onClick={() => shareText(msg)}>
+          שליחה בוואטסאפ
+        </button>
+        <button class="btn soft" onClick={async () => toast((await copyText(fam.id)) ? 'הקוד הועתק' : 'לא הצלחתי להעתיק')}>
+          העתקה
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------- אירוע חדש ----------
+function NewEventSheet({ fam, onClose }: { fam: Family; onClose: () => void }) {
+  const templates = store.allTemplates(fam);
+  const [src, setSrc] = useState<{ t?: Template; copy?: EventDoc }>({ t: templates[0] });
+  const [title, setTitle] = useState('');
+  const [when, setWhen] = useState('');
+  const [where, setWhere] = useState('');
+  const [keep, setKeep] = useState(false);
+  const [tab, setTab] = useState<'tpl' | 'copy'>('tpl');
+
+  const create = () => {
+    const id = store.createEvent(fam.id, {
+      title: title || src.t?.name || src.copy?.title || 'אירוע חדש',
+      when,
+      where,
+      from: { template: src.t, copyOf: src.copy, keepClaims: keep },
+    });
+    onClose();
+    go('#/e/' + id);
+  };
+
+  return (
+    <Sheet onClose={onClose}>
+      <h2>אירוע חדש</h2>
+      <div class="seg">
+        <button class={tab === 'tpl' ? 'on' : ''} onClick={() => (setTab('tpl'), setSrc({ t: templates[0] }))}>
+          מתבנית
+        </button>
+        <button class={tab === 'copy' ? 'on' : ''} disabled={!fam.events.length} onClick={() => (setTab('copy'), setSrc({ copy: fam.events[0] }))}>
+          מאירוע קודם
+        </button>
+      </div>
+
+      {tab === 'tpl' ? (
+        <div class="tiles">
+          {templates.map((t) => (
+            <button class={'tile' + (src.t?.id === t.id ? ' on' : '')} onClick={() => setSrc({ t })}>
+              <span class="e">{t.emoji}</span>
+              <b>{t.name}</b>
+              <span>{t.description}</span>
+              {t.scope !== 'builtin' && <span>{t.scope === 'all' ? '🌍 משותפת לכולם' : '👪 של המשפחה'}</span>}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div style="display:grid;gap:8px">
+            {fam.events.map((e) => (
+              <button class={'tile' + (src.copy?.id === e.id ? ' on' : '')} onClick={() => setSrc({ copy: e })}>
+                <b>{e.title}</b>
+                <span>{[e.when, `${store.counts(e).total} פריטים`].filter(Boolean).join(' · ')}</span>
+              </button>
+            ))}
+          </div>
+          <Switch on={keep} onChange={setKeep}>
+            להשאיר גם את מי שמביא מה
+            <div class="muted" style="font-size:12.5px">כבוי = כל השורות חוזרות להיות פנויות</div>
+          </Switch>
+        </>
+      )}
+
+      <div class="field">
+        <label>שם האירוע</label>
+        <input class="input" value={title} onInput={(e) => setTitle(e.currentTarget.value)} placeholder={src.t?.name ?? src.copy?.title ?? ''} />
+      </div>
+      <div class="row">
+        <div class="field sp">
+          <label>מתי (לא חובה)</label>
+          <input class="input" value={when} onInput={(e) => setWhen(e.currentTarget.value)} placeholder="למשל 19–20 בדצמבר" />
+        </div>
+        <div class="field sp">
+          <label>איפה (לא חובה)</label>
+          <input class="input" value={where} onInput={(e) => setWhere(e.currentTarget.value)} />
+        </div>
+      </div>
+      <button class="btn block" onClick={create}>
+        יצירת האירוע
+      </button>
+    </Sheet>
+  );
+}
+
+// ---------- מסך אירוע ----------
+function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDoc }) {
+  const [filter, setFilter] = useState<'all' | 'open' | 'mine'>('all');
+  const [menu, setMenu] = useState<null | 'menu' | 'edit' | 'tpl' | 'newsec' | 'share'>(null);
+  const [slotSheet, setSlotSheet] = useState<null | { secId: string; slot?: Slot; claim?: boolean }>(null);
+  const [secMenu, setSecMenu] = useState<string | null>(null);
+  const c = store.counts(ev);
+  const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
+  const isMine = (cl: Claim | null) => !!cl && cl.id === me.myId;
+
+  const show = (sl: Slot) => (filter === 'all' ? true : filter === 'open' ? !sl.by : isMine(sl.by));
+  const mineCount = ev.sections.reduce((n, s) => n + s.slots.filter((sl) => isMine(sl.by)).length, 0);
+
+  return (
+    <>
+      <div class="top">
+        <button class="iconbtn" aria-label="חזרה" onClick={() => go('#/')}>
+          →
+        </button>
+        <h1 style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ev.title}</h1>
+        <button class="iconbtn" aria-label="תפריט" onClick={() => setMenu('menu')}>
+          ⋯
+        </button>
+      </div>
+
+      <div class="page">
+        <div class="card hero">
+          <div>{[ev.when, ev.where].filter(Boolean).join(' · ')}</div>
+          {ev.note && <div style="margin-top:6px;font-size:14px;opacity:.95">{ev.note}</div>}
+          <div class="bar">
+            <i style={`width:${pct}%`} />
+          </div>
+          <div style="margin-top:8px;font-weight:700">
+            {c.total === 0 ? 'מוסיפים את הפריט הראשון' : c.open === 0 ? 'הכול מסודר 🎉' : `חסרים עוד ${c.open} מתוך ${c.total}`}
+          </div>
+          {ev.archived && <div style="margin-top:6px">📁 אירוע שהסתיים</div>}
+        </div>
+      </div>
+
+      <div class="chips">
+        {([['all', 'הכול'], ['open', `פנוי (${c.open})`], ['mine', `שלי (${mineCount})`]] as const).map(([k, t]) => (
+          <button class={'chip' + (filter === k ? ' on' : '')} onClick={() => setFilter(k)}>
+            {t}
+          </button>
+        ))}
+      </div>
+
+      <div class="page" style="margin-top:8px">
+        {ev.sections.map((s) => {
+          const slots = s.slots.filter(show);
+          if (filter !== 'all' && slots.length === 0) return null;
+          const left = s.slots.filter((x) => !x.by).length;
+          return (
+            <div class="sec" key={s.id}>
+              <div class="sec-head">
+                <h3>{s.title}</h3>
+                <span class="sec-count">{left ? `${left} פנויים` : '✓'}</span>
+                <button class="iconbtn" style="width:34px;height:34px;font-size:16px" aria-label="אפשרויות חלק" onClick={() => setSecMenu(s.id)}>
+                  ⋯
+                </button>
+              </div>
+              {slots.map((sl) => (
+                <SlotRow key={sl.id} fam={fam} sl={sl} mine={isMine(sl.by)} onOpen={() => setSlotSheet({ secId: s.id, slot: sl })} onTake={() => setSlotSheet({ secId: s.id, slot: sl, claim: true })} onRelease={() => release(fam, ev, s.id, sl)} />
+              ))}
+              <button class="addrow" onClick={() => setSlotSheet({ secId: s.id })}>
+                ＋ הוספת שורה ל"{s.title}"
+              </button>
+            </div>
+          );
+        })}
+        <button class="btn soft block" onClick={() => setMenu('newsec')}>
+          ＋ חלק חדש (ארוחה, יום, ציוד…)
+        </button>
+      </div>
+
+      {menu === 'menu' && <EventMenu fam={fam} ev={ev} onClose={() => setMenu(null)} go={setMenu} />}
+      {menu === 'edit' && <EditEventSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
+      {menu === 'tpl' && <SaveTemplateSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
+      {menu === 'share' && <ShareSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
+      {menu === 'newsec' && <SectionSheet title="חלק חדש" onClose={() => setMenu(null)} onSave={(t) => store.addSection(fam.id, ev.id, t)} />}
+      {secMenu && (
+        <SectionMenu
+          fam={fam}
+          ev={ev}
+          secId={secMenu}
+          onClose={() => setSecMenu(null)}
+        />
+      )}
+      {slotSheet && <SlotSheet fam={fam} me={me} ev={ev} {...slotSheet} onClose={() => setSlotSheet(null)} />}
+    </>
+  );
+}
+
+function release(fam: Family, ev: EventDoc, secId: string, sl: Slot) {
+  const prev = sl.by;
+  store.updateSlot(fam.id, ev.id, secId, sl.id, { by: null });
+  toast('השורה שוחררה', () => store.updateSlot(fam.id, ev.id, secId, sl.id, { by: prev }));
+}
+
+function SlotRow(p: { fam: Family; sl: Slot; mine: boolean; onOpen: () => void; onTake: () => void; onRelease: () => void }) {
+  const { sl } = p;
+  const name = sl.by ? store.displayName(p.fam, sl.by) : '';
+  return (
+    <div class={'slot' + (sl.by ? '' : ' open')}>
+      <button class="slot-main" style="text-align:right" onClick={p.onOpen}>
+        <div class="slot-label">{sl.label}</div>
+        <div class={'slot-dish' + (sl.dish ? '' : ' empty')}>{sl.dish || (sl.by ? 'עדיין לא נקבע מה' : 'פנוי')}</div>
+        {sl.note && <div class="slot-note">{sl.note}</div>}
+      </button>
+      {sl.by ? (
+        <button class={'who' + (p.mine ? ' me' : '')} onClick={p.mine ? p.onRelease : p.onOpen} title={p.mine ? 'לחיצה לשחרור' : ''}>
+          <b>
+            <i>{initial(name)}</i>
+          </b>
+          <span>{p.mine ? 'אני' : name}</span>
+        </button>
+      ) : (
+        <button class="take" onClick={p.onTake}>
+          אני לוקח
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------- שורה: הוספה / עריכה / לקיחה ----------
+function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; me: Membership; ev: EventDoc; secId: string; slot?: Slot; claim?: boolean; onClose: () => void }) {
+  const editing = !!slot;
+  const [label, setLabel] = useState(slot?.label ?? 'עיקרית');
+  const [dish, setDish] = useState(slot?.dish ?? '');
+  const [note, setNote] = useState(slot?.note ?? '');
+  const [count, setCount] = useState(1);
+  type Who = 'none' | 'me' | 'other';
+  const initWho: Who = claim ? 'me' : slot?.by ? (slot.by.id === me.myId ? 'me' : 'other') : editing ? 'none' : 'me';
+  const [who, setWho] = useState<Who>(initWho);
+  const [other, setOther] = useState(slot?.by && slot.by.id !== me.myId ? store.displayName(fam, slot.by) : '');
+
+  const by = (): Claim | null => (who === 'me' ? { id: me.myId, name: me.myName } : who === 'other' && other.trim() ? { name: other.trim() } : null);
+
+  const save = () => {
+    if (editing) store.updateSlot(fam.id, ev.id, secId, slot!.id, { label, dish: dish.trim(), note: note.trim() || undefined, by: by() });
+    else store.addSlots(fam.id, ev.id, secId, { label, dish, by: by(), note: note.trim() || undefined }, count);
+    onClose();
+  };
+
+  const members = Object.entries(fam.members).filter(([id]) => id !== me.myId);
+
+  // מצב "אני לוקח" מהיר: רק מה תביא
+  if (claim && slot) {
+    return (
+      <Sheet onClose={onClose}>
+        <h2>{slot.label}: מה תביא?</h2>
+        <input class="input" autofocus value={dish} onInput={(e) => setDish(e.currentTarget.value)} placeholder={slot.dish || 'למשל: קוגל תפוחי אדמה'} />
+        <button class="btn block" onClick={() => (store.updateSlot(fam.id, ev.id, secId, slot.id, { dish: dish.trim() || slot.dish, by: { id: me.myId, name: me.myName } }), onClose())}>
+          סגור, אני מביא ✓
+        </button>
+        <button class="btn ghost block" onClick={onClose}>
+          ביטול
+        </button>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet onClose={onClose}>
+      <h2>{editing ? 'עריכת שורה' : 'שורה חדשה'}</h2>
+      <div class="field">
+        <label>קטגוריה</label>
+        <div class="pick">
+          {LABELS.map((l) => (
+            <button class={'chip' + (label === l ? ' on' : '')} onClick={() => setLabel(l)}>
+              {l}
+            </button>
+          ))}
+        </div>
+        {!LABELS.includes(label) && <input class="input" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />}
+      </div>
+      <div class="field">
+        <label>מה (אפשר להשאיר ריק)</label>
+        <input class="input" value={dish} onInput={(e) => setDish(e.currentTarget.value)} placeholder="למשל: שניצלים" />
+      </div>
+      <div class="field">
+        <label>מי מביא</label>
+        <div class="seg">
+          <button class={who === 'none' ? 'on' : ''} onClick={() => setWho('none')}>
+            פנוי
+          </button>
+          <button class={who === 'me' ? 'on' : ''} onClick={() => setWho('me')}>
+            אני
+          </button>
+          <button class={who === 'other' ? 'on' : ''} onClick={() => setWho('other')}>
+            מישהו אחר
+          </button>
+        </div>
+        {who === 'other' && (
+          <>
+            {members.length > 0 && (
+              <div class="pick">
+                {members.map(([id, n]) => (
+                  <button class={'chip' + (other === n ? ' on' : '')} onClick={() => setOther(n)}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            )}
+            <input class="input" value={other} onInput={(e) => setOther(e.currentTarget.value)} placeholder="שם" />
+          </>
+        )}
+      </div>
+      <div class="field">
+        <label>הערה (לא חובה)</label>
+        <input class="input" value={note} onInput={(e) => setNote(e.currentTarget.value)} placeholder="למשל: פרווה, בלי גלוטן" />
+      </div>
+      {!editing && (
+        <div class="row">
+          <span class="sp">כמה שורות כאלה</span>
+          <button class="iconbtn" onClick={() => setCount(Math.max(1, count - 1))}>−</button>
+          <b style="min-width:24px;text-align:center">{count}</b>
+          <button class="iconbtn" onClick={() => setCount(Math.min(10, count + 1))}>＋</button>
+        </div>
+      )}
+      <button class="btn block" disabled={!label.trim()} onClick={save}>
+        {editing ? 'שמירה' : 'הוספה'}
+      </button>
+      {editing && (
+        <button
+          class="btn danger block"
+          onClick={() => {
+            const undo = store.deleteSlot(fam.id, ev.id, secId, slot!.id);
+            onClose();
+            toast('השורה נמחקה', undo);
+          }}
+        >
+          מחיקת השורה
+        </button>
+      )}
+    </Sheet>
+  );
+}
+
+function SectionSheet({ title, initialValue = '', onSave, onClose }: { title: string; initialValue?: string; onSave: (t: string) => void; onClose: () => void }) {
+  const [v, setV] = useState(initialValue);
+  const quick = ['ערב שבת', 'שבת בבוקר', 'סעודה שלישית', 'ארוחת בוקר', 'ארוחת צהריים', 'ארוחת ערב', 'מנגל', 'ציוד', 'שתייה', 'לינה'];
+  return (
+    <Sheet onClose={onClose}>
+      <h2>{title}</h2>
+      <input class="input" autofocus value={v} onInput={(e) => setV(e.currentTarget.value)} placeholder="שם החלק" />
+      <div class="pick">
+        {quick.map((q) => (
+          <button class="chip" onClick={() => setV(q)}>
+            {q}
+          </button>
+        ))}
+      </div>
+      <button class="btn block" disabled={!v.trim()} onClick={() => (onSave(v), onClose())}>
+        שמירה
+      </button>
+    </Sheet>
+  );
+}
+
+function SectionMenu({ fam, ev, secId, onClose }: { fam: Family; ev: EventDoc; secId: string; onClose: () => void }) {
+  const [rename, setRename] = useState(false);
+  const s = ev.sections.find((x) => x.id === secId);
+  if (!s) return null;
+  if (rename) return <SectionSheet title="שינוי שם" initialValue={s.title} onClose={onClose} onSave={(t) => store.renameSection(fam.id, ev.id, secId, t)} />;
+  return (
+    <Sheet onClose={onClose}>
+      <h2>{s.title}</h2>
+      <div class="menu">
+        <button onClick={() => setRename(true)}>✏️ שינוי שם</button>
+        <button
+          class="red"
+          onClick={() => {
+            const undo = store.deleteSection(fam.id, ev.id, secId);
+            onClose();
+            toast('החלק נמחק', undo);
+          }}
+        >
+          🗑️ מחיקת החלק
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------- תפריט אירוע ----------
+function EventMenu({ fam, ev, onClose, go: to }: { fam: Family; ev: EventDoc; onClose: () => void; go: (m: 'edit' | 'tpl' | 'share') => void }) {
+  return (
+    <Sheet onClose={onClose}>
+      <h2>{ev.title}</h2>
+      <div class="menu">
+        <button onClick={() => to('share')}>📤 שיתוף וייצוא</button>
+        <button onClick={() => to('edit')}>✏️ עריכת פרטי האירוע</button>
+        <button
+          onClick={() => {
+            onClose();
+            const id = store.createEvent(fam.id, { title: ev.title + ' (עותק)', when: '', where: ev.where, from: { copyOf: ev, keepClaims: false } });
+            toast('נוצר עותק – כל השורות פנויות');
+            go('#/e/' + id);
+          }}
+        >
+          📋 שכפול אירוע (בלי מי מביא מה)
+        </button>
+        <button onClick={() => to('tpl')}>⭐ שמירה כתבנית</button>
+        <button
+          onClick={() => {
+            store.updateEvent(fam.id, ev.id, { archived: !ev.archived });
+            onClose();
+            if (!ev.archived) (go('#/'), toast('האירוע עבר להיסטוריה'));
+          }}
+        >
+          {ev.archived ? '↩️ החזרה לאירועים פעילים' : '📁 סיום והעברה להיסטוריה'}
+        </button>
+        <button
+          class="red"
+          onClick={() => {
+            if (!confirm('למחוק את האירוע כולו?')) return;
+            const undo = store.deleteEvent(fam.id, ev.id);
+            onClose();
+            go('#/');
+            toast('האירוע נמחק', undo);
+          }}
+        >
+          🗑️ מחיקת האירוע
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function EditEventSheet({ fam, ev, onClose }: { fam: Family; ev: EventDoc; onClose: () => void }) {
+  const [t, setT] = useState(ev.title);
+  const [w, setW] = useState(ev.when ?? '');
+  const [p, setP] = useState(ev.where ?? '');
+  const [n, setN] = useState(ev.note ?? '');
+  return (
+    <Sheet onClose={onClose}>
+      <h2>פרטי האירוע</h2>
+      <div class="field"><label>שם</label><input class="input" value={t} onInput={(e) => setT(e.currentTarget.value)} /></div>
+      <div class="field"><label>מתי</label><input class="input" value={w} onInput={(e) => setW(e.currentTarget.value)} /></div>
+      <div class="field"><label>איפה</label><input class="input" value={p} onInput={(e) => setP(e.currentTarget.value)} /></div>
+      <div class="field"><label>הודעה לכולם</label><textarea class="input" rows={3} value={n} onInput={(e) => setN(e.currentTarget.value)} /></div>
+      <button class="btn block" disabled={!t.trim()} onClick={() => (store.updateEvent(fam.id, ev.id, { title: t.trim(), when: w, where: p, note: n }), onClose())}>
+        שמירה
+      </button>
+    </Sheet>
+  );
+}
+
+function SaveTemplateSheet({ fam, ev, onClose }: { fam: Family; ev: EventDoc; onClose: () => void }) {
+  const [name, setName] = useState(ev.title);
+  const [emoji, setEmoji] = useState('⭐');
+  const [scope, setScope] = useState<'family' | 'all'>('family');
+  return (
+    <Sheet onClose={onClose}>
+      <h2>שמירה כתבנית</h2>
+      <p class="muted" style="margin:0">נשמרים החלקים והשורות, בלי מי מביא מה.</p>
+      <div class="field"><label>שם התבנית</label><input class="input" value={name} onInput={(e) => setName(e.currentTarget.value)} /></div>
+      <div class="pick">
+        {['⭐', '🕯️', '🍖', '⛺', '🎂', '🥗', '🏖️', '🎉'].map((e) => (
+          <button class={'chip' + (emoji === e ? ' on' : '')} onClick={() => setEmoji(e)}>{e}</button>
+        ))}
+      </div>
+      <div class="seg">
+        <button class={scope === 'family' ? 'on' : ''} onClick={() => setScope('family')}>👪 רק למשפחה</button>
+        <button class={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>🌍 לכל המשתמשים</button>
+      </div>
+      <button class="btn block" disabled={!name.trim()} onClick={() => (store.saveAsTemplate(fam.id, ev, name, emoji, scope), onClose(), toast('התבנית נשמרה'))}>
+        שמירה
+      </button>
+    </Sheet>
+  );
+}
+
+function ShareSheet({ fam, ev, onClose }: { fam: Family; ev: EventDoc; onClose: () => void }) {
+  const text = eventToText(fam, ev);
+  return (
+    <Sheet onClose={onClose}>
+      <h2>שיתוף וייצוא</h2>
+      <div class="menu">
+        <button onClick={() => shareText(text)}>💬 שליחה בוואטסאפ (סיכום)</button>
+        <button onClick={async () => toast((await copyText(text)) ? 'הסיכום הועתק' : 'לא הצלחתי להעתיק')}>📋 העתקת הסיכום</button>
+        <button onClick={() => downloadFile(`${ev.title}.csv`, eventToCsv(fam, ev), 'text/csv;charset=utf-8')}>📊 קובץ אקסל (CSV)</button>
+        <button onClick={() => (onClose(), setTimeout(() => print(), 200))}>🖨️ הדפסה / PDF</button>
+      </div>
+      <pre class="card" style="white-space:pre-wrap;font:inherit;font-size:14px;margin:0;max-height:30vh;overflow:auto">{text}</pre>
+    </Sheet>
+  );
+}
