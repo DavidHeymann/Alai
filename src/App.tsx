@@ -3,6 +3,7 @@ import { APP_NAME } from './config';
 import { LABELS, prettyCode } from './data';
 import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
 import * as store from './store';
+import { checkForUpdate } from './update';
 import type { Claim, EventDoc, Family, Membership, Slot, Template } from './types';
 import { ask, celebrate, CelebrateHost, colorFor, ConfirmHost, initial, Sheet, Switch, toast, ToastHost } from './ui';
 
@@ -24,6 +25,8 @@ export function App() {
   const hash = useHash();
   const me = store.activeMembership();
   const fam = store.activeFamily();
+
+  useEffect(() => void setTimeout(checkForUpdate, 3000), []);
 
   useEffect(() => {
     const f = () => toast('לא הצלחתי לסנכרן. בדוק חיבור, השינויים יישמרו כשיחזור');

@@ -19,12 +19,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Build signed Android APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "No keystore secret, skipping APK"; exit 0; fi
+          VC=$(cat android/VERSION)
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/alai.keystore"
+          npx cap sync android
+          cd android
+          ALAI_KEYSTORE="$RUNNER_TEMP/alai.keystore" ALAI_KEYSTORE_PASSWORD="$KS_PW" \
+            ./gradlew assembleRelease -PalaiVersionCode=$VC -PalaiVersionName=1.0.$VC --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../dist/alai.apk
+          echo "{\"versionCode\":$VC,\"versionName\":\"1.0.$VC\",\"apk\":\"alai.apk\"}" > ../dist/version.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
