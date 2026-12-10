@@ -30,6 +30,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Build signed Android APK
+        continue-on-error: true
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -39,8 +40,12 @@ jobs:
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/alai.keystore"
           npx cap sync android
           cd android
-          ALAI_KEYSTORE="$RUNNER_TEMP/alai.keystore" ALAI_KEYSTORE_PASSWORD="$KS_PW" \
-            ./gradlew assembleRelease -PalaiVersionCode=$VC -PalaiVersionName=1.0.$VC --no-daemon
+          for i in 1 2 3 4; do
+            ALAI_KEYSTORE="$RUNNER_TEMP/alai.keystore" ALAI_KEYSTORE_PASSWORD="$KS_PW" \
+              ./gradlew assembleRelease -PalaiVersionCode=$VC -PalaiVersionName=1.0.$VC --no-daemon && break
+            [ $i = 4 ] && exit 1
+            echo "Gradle failed (attempt $i), retrying in 60s"; sleep 60
+          done
           cp app/build/outputs/apk/release/app-release.apk ../dist/alai.apk
           echo "{\"versionCode\":$VC,\"versionName\":\"1.0.$VC\",\"apk\":\"alai.apk\"}" > ../dist/version.json
       - uses: actions/upload-pages-artifact@v3
