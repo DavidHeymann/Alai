@@ -86,3 +86,27 @@ export function ConfirmHost() {
     </Sheet>
   );
 }
+
+// ---- בועת "עליי!" שקופצת כשמישהו לוקח משהו על עצמו ----
+let celebrateFn: (() => void) | null = null;
+export const celebrate = () => celebrateFn?.();
+export function CelebrateHost() {
+  const [k, setK] = useState(0);
+  const timer = useRef<number>();
+  useEffect(() => {
+    celebrateFn = () => {
+      setK(Date.now());
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setK(0), 1400);
+    };
+    return () => void (celebrateFn = null);
+  }, []);
+  if (!k) return null;
+  return (
+    <div class="pop" key={k} aria-hidden="true">
+      <div class="pop-bubble">
+        עליי<i>!</i>
+      </div>
+    </div>
+  );
+}

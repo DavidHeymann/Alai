@@ -4,7 +4,7 @@ import { LABELS, prettyCode } from './data';
 import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
 import * as store from './store';
 import type { Claim, EventDoc, Family, Membership, Slot, Template } from './types';
-import { ask, colorFor, ConfirmHost, initial, Sheet, Switch, toast, ToastHost } from './ui';
+import { ask, celebrate, CelebrateHost, colorFor, ConfirmHost, initial, Sheet, Switch, toast, ToastHost } from './ui';
 
 // ---------- ניווט פשוט לפי hash (כפתור "אחורה" באנדרואיד עובד) ----------
 const useHash = () => {
@@ -44,6 +44,7 @@ export function App() {
       {body}
       <ToastHost />
       <ConfirmHost />
+      <CelebrateHost />
     </>
   );
 }
@@ -648,6 +649,7 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
   const save = () => {
     if (editing) store.updateSlot(fam.id, ev.id, secId, slot!.id, { label, dish: dish.trim(), note: note.trim() || undefined, by: by() });
     else store.addSlots(fam.id, ev.id, secId, { label, dish, by: by(), note: note.trim() || undefined }, count);
+    if (who === 'me' && slot?.by?.id !== me.myId) celebrate();
     onClose();
   };
 
@@ -682,7 +684,7 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
         <button
           class="btn block"
           disabled={forOther && !other.trim()}
-          onClick={() => (store.updateSlot(fam.id, ev.id, secId, slot.id, { dish: dish.trim() || slot.dish, by: by() }), onClose())}
+          onClick={() => (store.updateSlot(fam.id, ev.id, secId, slot.id, { dish: dish.trim() || slot.dish, by: by() }), who === 'me' && celebrate(), onClose())}
         >
           {forOther ? 'שיבוץ ✓' : 'סגור, אני מביא ✓'}
         </button>

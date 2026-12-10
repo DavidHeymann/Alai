@@ -9,5 +9,3 @@
 
 פיתוח: `npm install && npm run dev`  ·  בנייה: `npm run build`
 
-## קרדיטים
-כף היד באייקון: Noto Emoji של Google (רישיון Apache 2.0).
