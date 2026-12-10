@@ -102,11 +102,15 @@ button { cursor: pointer; border: 0; background: none; }
 .slot-dish { font-weight: 700; overflow-wrap: anywhere; }
 .slot-dish.empty { color: var(--muted); font-weight: 500; }
 .slot-note { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-.who { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: 99px; background: var(--green-soft); color: var(--green); font-weight: 700; font-size: 14px; flex: none; max-width: 42%; }
-.who.me { background: var(--primary-soft); color: var(--primary); }
-.who b { width: 24px; height: 24px; border-radius: 50%; background: currentColor; display: grid; place-items: center; flex: none; }
-.who b i { color: #fff; font-style: normal; font-size: 12px; }
+.who { --c: var(--green); display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: 99px; background: color-mix(in srgb, var(--c) 15%, var(--surface)); color: var(--c); font-weight: 700; font-size: 14px; flex: none; max-width: 42%; }
+.who.me { background: var(--primary); color: #fff; padding-inline-end: 12px; box-shadow: 0 2px 8px rgba(200,85,61,.35); }
+.who b { width: 24px; height: 24px; border-radius: 50%; background: var(--c); display: grid; place-items: center; flex: none; }
+.who.me b { background: #fff; }
+.who.me b i { color: var(--primary); }
+.who b i { color: #fff; font-style: normal; font-size: 12px; font-weight: 800; }
 .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot.mine { border-color: var(--primary); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 6px; vertical-align: 1px; }
 .take { flex: none; padding: 9px 14px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); font-weight: 800; font-size: 14px; }
 .addrow { color: var(--primary); font-weight: 700; padding: 8px 4px; text-align: right; }
 

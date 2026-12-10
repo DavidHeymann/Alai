@@ -53,13 +53,22 @@ export const Switch = ({ on, onChange, children }: { on: boolean; onChange: (v: 
   </button>
 );
 
+// צבע קבוע לכל שם (כמו בוואטסאפ). "אני" תמיד בצבע הראשי המלא, אז אין בלבול.
+const PALETTE = ['#2b7fa0', '#7a5bb5', '#3d8f5a', '#c2438a', '#a8741a', '#3f5fb5', '#5b8a2e', '#0f8b8d', '#9b4d96', '#8a6d3b'];
+export function colorFor(name: string) {
+  let h = 0;
+  for (const ch of name.trim().toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
 export const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase();
 
 // ---- חלון אישור פנימי (במקום confirm של הדפדפן) ----
-let askFn: ((q: { msg: string; yes: string; run: () => void } | null) => void) | null = null;
-export const ask = (msg: string, yes: string, run: () => void) => askFn?.({ msg, yes, run });
+type Q = { msg: string; yes: string; run: () => void; danger?: boolean };
+let askFn: ((q: Q | null) => void) | null = null;
+export const ask = (msg: string, yes: string, run: () => void, danger = true) => askFn?.({ msg, yes, run, danger });
 export function ConfirmHost() {
-  const [q, setQ] = useState<{ msg: string; yes: string; run: () => void } | null>(null);
+  const [q, setQ] = useState<Q | null>(null);
   useEffect(() => {
     askFn = setQ;
     return () => void (askFn = null);
@@ -68,7 +77,7 @@ export function ConfirmHost() {
   return (
     <Sheet onClose={() => setQ(null)}>
       <h2 style="font-size:18px">{q.msg}</h2>
-      <button class="btn block" style="background:#c0392b" onClick={() => (setQ(null), q.run())}>
+      <button class="btn block" style={q.danger === false ? '' : 'background:#c0392b'} onClick={() => (setQ(null), q.run())}>
         {q.yes}
       </button>
       <button class="btn ghost block" onClick={() => setQ(null)}>

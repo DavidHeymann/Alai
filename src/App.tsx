@@ -4,7 +4,7 @@ import { LABELS, prettyCode } from './data';
 import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
 import * as store from './store';
 import type { Claim, EventDoc, Family, Membership, Slot, Template } from './types';
-import { ask, ConfirmHost, initial, Sheet, Switch, toast, ToastHost } from './ui';
+import { ask, colorFor, ConfirmHost, initial, Sheet, Switch, toast, ToastHost } from './ui';
 
 // ---------- ניווט פשוט לפי hash (כפתור "אחורה" באנדרואיד עובד) ----------
 const useHash = () => {
@@ -63,9 +63,15 @@ function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }
     finish();
   };
 
-  const taken = joinFam ? !!name.trim() && store.nameTaken(joinFam, name) : false;
   const mine = new Set(store.memberships().map((m) => m.myId));
   const ids = joinFam ? store.identities(joinFam).filter((i) => !(i.id && mine.has(i.id))) : [];
+  const match = joinFam && name.trim() ? ids.find((i) => i.name.trim().toLowerCase() === name.trim().toLowerCase()) : undefined;
+  const pickOf = (i: store.Identity): store.JoinPick => (i.kind === 'member' ? { kind: 'member', id: i.id! } : { kind: 'placeholder', name: i.name });
+  // שם שכבר מחובר ממכשיר אחר: אפשר להצטרף אליו גם מכאן (משפחה שנכנסת מכמה מכשירים), אחרי אישור
+  const joinExisting = (i: store.Identity) =>
+    i.kind === 'member'
+      ? ask(`"${i.name}" כבר מחובר ממכשיר אחר. להצטרף גם מהמכשיר הזה? (מתאים לשם של משפחה שנכנסת מכמה מכשירים)`, 'כן, להצטרף', () => join(pickOf(i)), false)
+      : join(pickOf(i));
 
   const form = (
     <>
@@ -118,8 +124,10 @@ function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }
               <label>מי אתה? אם אתה כבר ברשימה, בחר את עצמך</label>
               <div class="pick">
                 {ids.map((i) => (
-                  <button class="chip" onClick={() => join(i.kind === 'member' ? { kind: 'member', id: i.id! } : { kind: 'placeholder', name: i.name })}>
+                  <button class="chip" onClick={() => joinExisting(i)}>
+                    <span class="dot" style={`background:${colorFor(i.name)}`} />
                     {i.name}
+                    {i.kind === 'member' && <span class="muted" style="font-size:11px;margin-inline-start:6px">מחובר</span>}
                   </button>
                 ))}
               </div>
@@ -128,11 +136,15 @@ function Welcome({ asSheet, onDone }: { asSheet?: boolean; onDone?: () => void }
           <div class="field">
             <label>{ids.length ? 'או שאתה חדש? כתוב שם' : 'השם שלך'}</label>
             <input class="input" value={name} onInput={(e) => (setName(e.currentTarget.value), setErr(''))} placeholder="איך יקראו לך כאן" />
-            {taken && <div style="color:#c0392b;font-weight:600;font-size:14px">השם הזה כבר קיים. אם זה אתה, בחר אותו מהרשימה למעלה.</div>}
+            {match && (
+              <div style="color:var(--primary);font-weight:600;font-size:14px">
+                {match.kind === 'member' ? 'השם הזה כבר מחובר ממכשיר אחר. אפשר להצטרף אליו גם מכאן.' : 'השם הזה כבר ברשימה (עוד בלי מכשיר). ההצטרפות תחבר אותו אליך.'}
+              </div>
+            )}
           </div>
           {err && <div style="color:#c0392b;font-weight:600">{err}</div>}
-          <button class="btn block" disabled={!name.trim() || taken} onClick={() => join({ kind: 'new', name })}>
-            הצטרפות
+          <button class="btn block" disabled={!name.trim()} onClick={() => (match ? joinExisting(match) : join({ kind: 'new', name }))}>
+            {match ? 'הצטרפות לשם הקיים' : 'הצטרפות'}
           </button>
         </>
       )}
@@ -452,6 +464,7 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
         </button>
         {[...people.entries()].map(([n, k]) => (
           <button class={'chip' + (sel.includes('p:' + n) ? ' on' : '')} onClick={() => toggle('p:' + n)}>
+            <span class="dot" style={`background:${colorFor(n)}`} />
             {n} · {k}
           </button>
         ))}
@@ -530,18 +543,18 @@ function SlotRow(p: { fam: Family; sl: Slot; mine: boolean; onOpen: () => void; 
   const { sl } = p;
   const name = sl.by ? store.displayName(p.fam, sl.by) : '';
   return (
-    <div class={'slot' + (sl.by ? '' : ' open')}>
+    <div class={'slot' + (sl.by ? '' : ' open') + (p.mine ? ' mine' : '')}>
       <button class="slot-main" style="text-align:right" onClick={p.onOpen}>
         <div class="slot-label">{sl.label}</div>
         <div class={'slot-dish' + (sl.dish ? '' : ' empty')}>{sl.dish || (sl.by ? 'עדיין לא נקבע מה' : 'פנוי')}</div>
         {sl.note && <div class="slot-note">{sl.note}</div>}
       </button>
       {sl.by ? (
-        <button class={'who' + (p.mine ? ' me' : '')} onClick={p.mine ? p.onRelease : p.onOpen} title={p.mine ? 'לחיצה לשחרור' : ''}>
+        <button class={'who' + (p.mine ? ' me' : '')} style={p.mine ? '' : `--c:${colorFor(name)}`} onClick={p.mine ? p.onRelease : p.onOpen} title={p.mine ? 'לחיצה לשחרור' : ''}>
           <b>
             <i>{initial(name)}</i>
           </b>
-          <span>{p.mine ? 'אני' : name}</span>
+          <span>{p.mine ? 'אני ✓' : name}</span>
         </button>
       ) : (
         <button class="take" onClick={p.onTake}>
@@ -572,7 +585,7 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
     onClose();
   };
 
-  const members = Object.entries(fam.members).filter(([id]) => id !== me.myId);
+  const others = store.identities(fam).filter((i) => i.id !== me.myId);
 
   // מצב "אני לוקח" מהיר: רק מה תביא
   if (claim && slot) {
@@ -623,16 +636,17 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
         </div>
         {who === 'other' && (
           <>
-            {members.length > 0 && (
+            {others.length > 0 && (
               <div class="pick">
-                {members.map(([id, n]) => (
-                  <button class={'chip' + (other === n ? ' on' : '')} onClick={() => setOther(n)}>
-                    {n}
+                {others.map((i) => (
+                  <button class={'chip' + (other === i.name ? ' on' : '')} onClick={() => setOther(i.name)}>
+                    <span class="dot" style={`background:${colorFor(i.name)}`} />
+                    {i.name}
                   </button>
                 ))}
               </div>
             )}
-            <input class="input" value={other} onInput={(e) => setOther(e.currentTarget.value)} placeholder="שם" />
+            <input class="input" value={other} onInput={(e) => setOther(e.currentTarget.value)} placeholder="או כתוב שם חדש (יתווסף לרשימה)" />
           </>
         )}
       </div>
