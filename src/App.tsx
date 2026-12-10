@@ -577,6 +577,7 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
   const [who, setWho] = useState<Who>(initWho);
   const [other, setOther] = useState(slot?.by && slot.by.id !== me.myId ? store.displayName(fam, slot.by) : '');
 
+  const others = store.identities(fam).filter((i) => i.id !== me.myId);
   const by = (): Claim | null => (who === 'me' ? { id: me.myId, name: me.myName } : who === 'other' && other.trim() ? linkName(fam, other.trim()) : null);
 
   const save = () => {
@@ -585,16 +586,40 @@ function SlotSheet({ fam, me, ev, secId, slot, claim, onClose }: { fam: Family; 
     onClose();
   };
 
-  const others = store.identities(fam).filter((i) => i.id !== me.myId);
 
-  // מצב "אני לוקח" מהיר: רק מה תביא
+  // מצב "אני לוקח" מהיר: מה מביאים, ואפשר גם לשבץ מישהו אחר
   if (claim && slot) {
+    const forOther = who === 'other';
     return (
       <Sheet onClose={onClose}>
-        <h2>{slot.label}: מה תביא?</h2>
-        <input class="input" autofocus value={dish} onInput={(e) => setDish(e.currentTarget.value)} placeholder={slot.dish || 'למשל: קוגל תפוחי אדמה'} />
-        <button class="btn block" onClick={() => (store.updateSlot(fam.id, ev.id, secId, slot.id, { dish: dish.trim() || slot.dish, by: { id: me.myId, name: me.myName } }), onClose())}>
-          סגור, אני מביא ✓
+        <h2>{slot.label}: מי מביא ומה?</h2>
+        <div class="seg">
+          <button class={!forOther ? 'on' : ''} onClick={() => setWho('me')}>אני</button>
+          <button class={forOther ? 'on' : ''} onClick={() => setWho('other')}>מישהו אחר</button>
+        </div>
+        {forOther && (
+          <div class="field">
+            <label>מי?</label>
+            {others.length > 0 && (
+              <div class="pick">
+                {others.map((i) => (
+                  <button class={'chip' + (other === i.name ? ' on' : '')} onClick={() => setOther(i.name)}>
+                    <span class="dot" style={`background:${colorFor(i.name)}`} />
+                    {i.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <input class="input" value={other} onInput={(e) => setOther(e.currentTarget.value)} placeholder="או כתוב שם חדש (יתווסף לרשימה)" />
+          </div>
+        )}
+        <input class="input" autofocus={!forOther} value={dish} onInput={(e) => setDish(e.currentTarget.value)} placeholder={slot.dish || 'מה מביאים? (לא חובה) למשל: קוגל תפוחי אדמה'} />
+        <button
+          class="btn block"
+          disabled={forOther && !other.trim()}
+          onClick={() => (store.updateSlot(fam.id, ev.id, secId, slot.id, { dish: dish.trim() || slot.dish, by: by() }), onClose())}
+        >
+          {forOther ? 'שיבוץ ✓' : 'סגור, אני מביא ✓'}
         </button>
         <button class="btn ghost block" onClick={onClose}>
           ביטול
