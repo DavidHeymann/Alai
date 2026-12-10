@@ -2,7 +2,7 @@ name: Deploy site
 
 on:
   push:
-    branches: [main]
+    branches: [claude/family-event-organizer-j6ci5d]
   workflow_dispatch:
 
 permissions:
