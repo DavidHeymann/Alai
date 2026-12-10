@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useState } from 'preact/hooks';
 import { APP_NAME } from './config';
 import { LABELS, prettyCode } from './data';
+import { formatWhen, type DateMode } from './dates';
 import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
 import * as store from './store';
 import { checkForUpdate } from './update';
@@ -349,6 +350,43 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
   );
 }
 
+function WhenField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [mode, setMode] = useState<DateMode>('both');
+  const [pick, setPick] = useState(false);
+  const apply = (f: string, t: string, m: DateMode) => f && onChange(formatWhen(f, t, m));
+  const modes: [DateMode, string][] = [['both', 'עברי + לועזי'], ['heb', 'עברי'], ['greg', 'לועזי']];
+  return (
+    <div>
+      <input class="input" value={value} onInput={(e) => onChange(e.currentTarget.value)} placeholder="אפשר לכתוב חופשי" />
+      <button class="btn soft" style="margin-top:6px" onClick={() => setPick(!pick)}>
+        📅 {pick ? 'סגירה' : 'בחירה מלוח שנה (עברי / לועזי)'}
+      </button>
+      {pick && (
+        <div style="margin-top:8px;display:grid;gap:8px">
+          <div class="row">
+            <label class="muted" style="min-width:34px">מ-</label>
+            <input class="input" type="date" value={from} onInput={(e) => { const v = e.currentTarget.value; setFrom(v); apply(v, to, mode); }} />
+          </div>
+          <div class="row">
+            <label class="muted" style="min-width:34px">עד</label>
+            <input class="input" type="date" value={to} min={from} onInput={(e) => { const v = e.currentTarget.value; setTo(v); apply(from, v, mode); }} />
+          </div>
+          <div class="seg">
+            {modes.map(([k, l]) => (
+              <button class={mode === k ? 'on' : ''} onClick={() => { setMode(k); apply(from, to, k); }}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <div class="muted" style="font-size:13px">התאריך נכתב בשדה למעלה, ואפשר לערוך אותו. "עד" לא חובה.</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ThemePick() {
   const [t, setT] = useState(getTheme());
   const opts: [string, string][] = [['auto', 'אוטומטי'], ['light', 'בהיר'], ['dark', 'כהה']];
@@ -462,7 +500,7 @@ function NewEventSheet({ fam, onClose }: { fam: Family; onClose: () => void }) {
       <div class="row">
         <div class="field sp">
           <label>מתי (לא חובה)</label>
-          <input class="input" value={when} onInput={(e) => setWhen(e.currentTarget.value)} placeholder="למשל 19–20 בדצמבר" />
+          <WhenField value={when} onChange={setWhen} />
         </div>
         <div class="field sp">
           <label>איפה (לא חובה)</label>
@@ -906,7 +944,7 @@ function EditEventSheet({ fam, ev, onClose }: { fam: Family; ev: EventDoc; onClo
     <Sheet onClose={onClose}>
       <h2>פרטי האירוע</h2>
       <div class="field"><label>שם</label><input class="input" value={t} onInput={(e) => setT(e.currentTarget.value)} /></div>
-      <div class="field"><label>מתי</label><input class="input" value={w} onInput={(e) => setW(e.currentTarget.value)} /></div>
+      <div class="field"><label>מתי</label><WhenField value={w} onChange={setW} /></div>
       <div class="field"><label>איפה</label><input class="input" value={p} onInput={(e) => setP(e.currentTarget.value)} /></div>
       <div class="field"><label>הודעה לכולם</label><textarea class="input" rows={3} value={n} onInput={(e) => setN(e.currentTarget.value)} /></div>
       <button class="btn block" disabled={!t.trim()} onClick={() => (store.updateEvent(fam.id, ev.id, { title: t.trim(), when: w, where: p, note: n }), onClose())}>
