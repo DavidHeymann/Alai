@@ -78,10 +78,28 @@ export function hebMonth(anchor: string) {
   const g2 = new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(parse(days[days.length - 1]));
   return {
     title: `${hp.m} ${gematria(hp.y % 1000)}`,
-    greg: g1 === g2 ? g1 : `${g1} – ${g2}`,
+    sub: g1 === g2 ? g1 : `${g1} – ${g2}`,
     offset: parse(start).getDay(), // 0 = ראשון
     days,
     prev: addDays(start, -1),
     next: cur,
+  };
+}
+
+export function gregMonth(anchor: string) {
+  const a = parse(anchor);
+  const first = new Date(a.getFullYear(), a.getMonth(), 1, 12);
+  const last = new Date(a.getFullYear(), a.getMonth() + 1, 0, 12);
+  const days: string[] = [];
+  for (let d = 1; d <= last.getDate(); d++) days.push(toIso(new Date(a.getFullYear(), a.getMonth(), d, 12)));
+  const h1 = hebParts(days[0]);
+  const h2 = hebParts(days[days.length - 1]);
+  return {
+    title: new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(first),
+    sub: h1.m === h2.m ? `${h1.m} ${gematria(h1.y % 1000)}` : `${h1.m} – ${h2.m} ${gematria(h2.y % 1000)}`,
+    offset: first.getDay(),
+    days,
+    prev: toIso(new Date(a.getFullYear(), a.getMonth(), 0, 12)),
+    next: toIso(new Date(a.getFullYear(), a.getMonth() + 1, 1, 12)),
   };
 }
