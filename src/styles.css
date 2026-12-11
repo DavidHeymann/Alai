@@ -223,3 +223,26 @@ button { cursor: pointer; border: 0; background: none; }
 .review { padding-top: 10px; }
 
 .ev-title { margin: 4px 20px 10px; font-size: 24px; line-height: 1.25; font-weight: 800; overflow-wrap: anywhere; }
+
+/* תצוגה מינימלית */
+.card.slim { padding: 10px 14px 12px; }
+.sl-sec { margin-bottom: 10px; }
+.sl-sec.sub { margin-inline-start: 14px; padding-inline-start: 10px; border-inline-start: 2px solid var(--line); }
+.sl-head { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.sl-head .chev { font-size: 14px; padding: 4px; color: var(--primary); }
+.sl-title { font-weight: 800; font-size: 16px; color: var(--primary); text-align: right; }
+.sl-sec.sub .sl-title { font-size: 15px; }
+.sl-count { font-size: 12px; color: #9a6b00; background: color-mix(in srgb, var(--honey) 28%, transparent); padding: 1px 8px; border-radius: 99px; font-weight: 700; white-space: nowrap; }
+.sl-tiny { width: 30px; height: 30px; border-radius: 10px; font-size: 18px; color: var(--primary); display: grid; place-items: center; background: color-mix(in srgb, var(--primary) 9%, transparent); font-weight: 800; }
+.sl-row { display: flex; align-items: baseline; gap: 8px; padding: 6px 4px 6px 0; padding-inline-start: 18px; min-height: 34px; }
+.sl-what { font-weight: 600; text-align: right; }
+.sl-what small { font-weight: 500; color: var(--muted); }
+.sl-who { font-weight: 800; white-space: nowrap; }
+.sl-who.me { color: var(--primary); }
+.sl-open { font-weight: 800; color: #9a6b00; background: color-mix(in srgb, var(--honey) 32%, transparent); padding: 3px 12px; border-radius: 99px; white-space: nowrap; border: 1.5px solid var(--honey); }
+.sl-input { outline: none; flex: 1; font: inherit; font-weight: 600; background: var(--surface); border: 1.5px solid var(--primary); border-radius: 10px; padding: 6px 10px; min-width: 0; }
+.sl-actions { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 18px 6px; }
+.sl-actions button { font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); }
+.sl-actions button.red { color: #c0392b; }
+.sl-addsec { margin-top: 6px; color: var(--primary); font-weight: 700; padding: 6px 0; }
+.sl-pick { font-size: 15px; padding: 2px 6px; border-radius: 99px; background: color-mix(in srgb, var(--primary) 9%, transparent); }

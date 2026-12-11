@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'preact/hooks';
+import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { APP_NAME } from './config';
 import { LABELS, prettyCode } from './data';
 import { bulkCount, parseBulk } from './bulk';
@@ -572,7 +572,21 @@ function NewEventSheet({ fam, onClose }: { fam: Family; onClose: () => void }) {
 function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDoc }) {
   const [sel, setSel] = useState<string[]>([]); // מפתחות פעילים: open / me / p:<שם>
   const [closed, setClosed] = useState<string[]>([]); // חלקים מכווצים
-  const [view, setView] = useState<'list' | 'review'>('list');
+  const [view, setViewState] = useState<'list' | 'slim'>(() => {
+    try {
+      return localStorage.getItem('alai:view') === 'list' ? 'list' : 'slim';
+    } catch {
+      return 'slim';
+    }
+  });
+  const setView = (v: 'list' | 'slim') => {
+    setViewState(v);
+    try {
+      localStorage.setItem('alai:view', v);
+    } catch {
+      /* ignore */
+    }
+  };
   const [noteOpen, setNoteOpen] = useState(false);
   const [menu, setMenu] = useState<null | 'menu' | 'edit' | 'tpl' | 'newsec' | 'share' | 'bulk'>(null);
   const [slotSheet, setSlotSheet] = useState<null | { secId: string; slot?: Slot; claim?: boolean }>(null);
@@ -640,10 +654,10 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
       <div class="page" style="padding-top:0">
         <div class="row" style="gap:8px">
           <div class="seg" style="flex:1">
-            <button class={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>שיבוץ</button>
-            <button class={view === 'review' ? 'on' : ''} onClick={() => setView('review')}>סקירה</button>
+            <button class={view === 'slim' ? 'on' : ''} onClick={() => setView('slim')}>מינימלי</button>
+            <button class={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>מפורט</button>
           </div>
-          {view === 'list' && ev.sections.length > 1 && (
+          {ev.sections.length > 1 && (
             <button class="iconbtn" aria-label={allClosed ? 'הרחב הכול' : 'כווץ הכול'} title={allClosed ? 'הרחב הכול' : 'כווץ הכול'} onClick={() => setClosed(allClosed ? [] : ev.sections.map((x) => x.id))}>
               {allClosed ? '⤢' : '⤡'}
             </button>
@@ -651,10 +665,7 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
         </div>
       </div>
 
-      {view === 'review' ? (
-        <Review fam={fam} me={me} ev={ev} onShare={() => setMenu('share')} />
-      ) : (
-        <>
+      <>
       <div class="chips">
         <button class={'chip' + (sel.length === 0 ? ' on' : '')} onClick={() => setSel([])}>
           הכול
@@ -673,6 +684,20 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
         ))}
       </div>
 
+      {view === 'slim' ? (
+        <SlimView
+          fam={fam}
+          me={me}
+          ev={ev}
+          tree={tree}
+          show={show}
+          filtering={sel.length > 0}
+          closed={closed}
+          toggleSec={toggleSec}
+          onSheet={(v) => setSlotSheet(v)}
+          onSecMenu={(id) => setSecMenu(id)}
+        />
+      ) : (
       <div class="page" style="margin-top:8px">
         {tree.map(({ s, depth, kids }) => {
           if (depth === 1 && closed.includes(s.parent!)) return null;
@@ -711,9 +736,8 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
           </button>
         </div>
       </div>
-
-        </>
       )}
+      </>
 
       {menu === 'menu' && <EventMenu fam={fam} ev={ev} onClose={() => setMenu(null)} go={setMenu} />}
       {menu === 'edit' && <EditEventSheet fam={fam} ev={ev} onClose={() => setMenu(null)} />}
@@ -1217,36 +1241,182 @@ function ShareSheet({ fam, ev, onClose }: { fam: Family; ev: EventDoc; onClose: 
   );
 }
 
-// ---------- סקירה: הרשימה הפשוטה ביותר ----------
-function Review({ fam, me, ev, onShare }: { fam: Family; me: Membership; ev: EventDoc; onShare: () => void }) {
+// ---------- תצוגה מינימלית: רשימה דקה עם עריכה במקום ----------
+function Inline({ value = '', placeholder, onSave, onDone }: { value?: string; placeholder?: string; onSave: (v: string) => void; onDone: () => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [v, setV] = useState(value);
+  const done = useRef(false);
+  useEffect(() => void ref.current?.focus(), []);
+  const commit = (keepOpen: boolean) => {
+    const t = v.trim();
+    if (t && t !== value.trim()) onSave(t);
+    if (keepOpen && t) setV('');
+    else if (!keepOpen) {
+      done.current = true;
+      onDone();
+    }
+  };
   return (
-    <div class="page">
-      <div class="card review">
-        {ev.sections.length === 0 && <div class="muted">עדיין אין פריטים</div>}
-        {store.orderedSections(ev).map(({ s, depth }) => (
-          <div class={'rv-sec' + (depth ? ' sub' : '')} key={s.id}>
-            <div class="rv-sec-title">{s.title}</div>
-            {s.slots.map((sl) => {
-              const mine = !!sl.by && sl.by.id === me.myId;
-              const name = sl.by ? store.displayName(fam, sl.by) : '';
-              return (
-                <div class="rv-row" key={sl.id}>
-                  <span class="rv-what">{sl.dish || sl.label}</span>
-                  <i class="rv-fill" />
-                  {sl.by ? (
-                    <span class={'rv-who' + (mine ? ' me' : '')} style={mine ? '' : `color:${colorFor(name)}`}>
-                      {mine ? 'אני' : name}
-                    </span>
-                  ) : (
-                    <span class="rv-open">פנוי</span>
-                  )}
+    <input
+      ref={ref}
+      class="sl-input"
+      value={v}
+      placeholder={placeholder}
+      onInput={(e) => setV(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit(!value);
+        }
+        if (e.key === 'Escape') {
+          done.current = true;
+          onDone();
+        }
+      }}
+      onBlur={() => !done.current && commit(false)}
+    />
+  );
+}
+
+type SlimProps = {
+  fam: Family;
+  me: Membership;
+  ev: EventDoc;
+  tree: ReturnType<typeof store.orderedSections>;
+  show: (sl: Slot) => boolean;
+  filtering: boolean;
+  closed: string[];
+  toggleSec: (id: string) => void;
+  onSheet: (v: { secId: string; slot?: Slot; claim?: boolean }) => void;
+  onSecMenu: (id: string) => void;
+};
+
+function SlimView(p: SlimProps) {
+  const { fam, me, ev } = p;
+  const [editSlot, setEditSlot] = useState<string | null>(null);
+  const [editSec, setEditSec] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addingSec, setAddingSec] = useState(false);
+  const mine = (sl: Slot) => !!sl.by && sl.by.id === me.myId;
+
+  return (
+    <div class="page" style="margin-top:8px">
+      <div class="card slim">
+        {ev.sections.length === 0 && <div class="muted">עדיין אין פריטים. אפשר להוסיף חלק למטה.</div>}
+        {p.tree.map(({ s, depth, kids }) => {
+          if (depth === 1 && p.closed.includes(s.parent!)) return null;
+          const slots = s.slots.filter(p.show);
+          const family = [s, ...kids];
+          if (p.filtering && !family.some((x) => x.slots.some(p.show))) return null;
+          if (p.filtering && depth === 1 && slots.length === 0) return null;
+          const left = family.reduce((a, x) => a + x.slots.filter((y) => !y.by).length, 0);
+          const shut = p.closed.includes(s.id);
+          return (
+            <div class={'sl-sec' + (depth ? ' sub' : '')} key={s.id}>
+              <div class="sl-head">
+                <button class={'chev' + (shut ? ' shut' : '')} aria-label="כיווץ והרחבה" onClick={() => p.toggleSec(s.id)}>
+                  ▾
+                </button>
+                {editSec === s.id ? (
+                  <Inline value={s.title} onSave={(t) => store.renameSection(fam.id, ev.id, s.id, t)} onDone={() => setEditSec(null)} />
+                ) : (
+                  <button class="sl-title" onClick={() => setEditSec(s.id)} title="לחיצה לשינוי שם">
+                    {s.title}
+                  </button>
+                )}
+                {left > 0 && <span class="sl-count">{left} פנויים</span>}
+                <div class="sp" />
+                <button class="sl-tiny" aria-label="הוספת שורה" onClick={() => (setAdding(s.id), shut && p.toggleSec(s.id))}>
+                  ＋
+                </button>
+                <button class="sl-tiny" aria-label="אפשרויות חלק" onClick={() => p.onSecMenu(s.id)}>
+                  ⋯
+                </button>
+              </div>
+              {!shut &&
+                slots.map((sl) => {
+                  const name = sl.by ? store.displayName(fam, sl.by) : '';
+                  const text = sl.dish || sl.label;
+                  const editing = editSlot === sl.id;
+                  return (
+                    <div key={sl.id}>
+                      <div class="sl-row">
+                        {editing ? (
+                          <Inline
+                            value={text}
+                            onSave={(t) => store.updateSlot(fam.id, ev.id, s.id, sl.id, sl.dish ? { dish: t } : { label: t })}
+                            onDone={() => setEditSlot(null)}
+                          />
+                        ) : (
+                          <button class="sl-what" onClick={() => setEditSlot(sl.id)}>
+                            {text}
+                            {sl.note && <small> · {sl.note}</small>}
+                          </button>
+                        )}
+                        <i class="rv-fill" />
+                        {sl.by ? (
+                          <button
+                            class={'sl-who' + (mine(sl) ? ' me' : '')}
+                            style={mine(sl) ? '' : `color:${colorFor(name)}`}
+                            onClick={() => (mine(sl) ? release(fam, ev, s.id, sl) : p.onSheet({ secId: s.id, slot: sl }))}
+                            title={mine(sl) ? 'לחיצה לשחרור' : 'לחיצה לשינוי'}
+                          >
+                            {mine(sl) ? 'אני ✓' : name}
+                          </button>
+                        ) : (
+                          <>
+                            <button class="sl-pick" aria-label="שיבוץ מישהו אחר" title="שיבוץ מישהו אחר" onClick={() => p.onSheet({ secId: s.id, slot: sl, claim: true })}>
+                              👤
+                            </button>
+                            <button
+                              class="sl-open"
+                              onClick={() => {
+                                store.updateSlot(fam.id, ev.id, s.id, sl.id, { by: { id: me.myId, name: me.myName } });
+                                celebrate();
+                              }}
+                            >
+                              עליי!
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {editing && (
+                        <div class="sl-actions" onMouseDown={(e) => e.preventDefault()}>
+                          <button onClick={() => (setEditSlot(null), p.onSheet({ secId: s.id, slot: sl, claim: true }))}>👤 שיבוץ</button>
+                          <button onClick={() => (setEditSlot(null), p.onSheet({ secId: s.id, slot: sl }))}>⋯ פרטים והערה</button>
+                          <button
+                            class="red"
+                            onClick={() => {
+                              setEditSlot(null);
+                              toast('השורה נמחקה', store.deleteSlot(fam.id, ev.id, s.id, sl.id));
+                            }}
+                          >
+                            🗑️ מחיקה
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              {!shut && adding === s.id && (
+                <div class="sl-row">
+                  <Inline placeholder="מה מביאים? אפשר כמה, עם פסיק" onSave={(t) => store.addBulk(fam.id, ev.id, parseBulk(t), s.id)} onDone={() => setAdding(null)} />
                 </div>
-              );
-            })}
+              )}
+            </div>
+          );
+        })}
+        {addingSec ? (
+          <div class="sl-row">
+            <Inline placeholder="שם החלק החדש" onSave={(t) => store.addSection(fam.id, ev.id, t)} onDone={() => setAddingSec(false)} />
           </div>
-        ))}
+        ) : (
+          <button class="sl-addsec" onClick={() => setAddingSec(true)}>
+            ＋ חלק חדש
+          </button>
+        )}
       </div>
-      <button class="btn block" onClick={onShare}>📤 שיתוף וייצוא</button>
+      <div class="muted" style="font-size:12.5px;text-align:center;margin-top:8px">לחיצה על שם לעריכה · ＋ להוספת שורה · "שבץ" לוקח על עצמך</div>
     </div>
   );
 }
