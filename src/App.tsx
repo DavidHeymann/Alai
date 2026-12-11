@@ -573,6 +573,7 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
   const [sel, setSel] = useState<string[]>([]); // מפתחות פעילים: open / me / p:<שם>
   const [closed, setClosed] = useState<string[]>([]); // חלקים מכווצים
   const [view, setView] = useState<'list' | 'review'>('list');
+  const [noteOpen, setNoteOpen] = useState(false);
   const [menu, setMenu] = useState<null | 'menu' | 'edit' | 'tpl' | 'newsec' | 'share' | 'bulk'>(null);
   const [slotSheet, setSlotSheet] = useState<null | { secId: string; slot?: Slot; claim?: boolean }>(null);
   const [secMenu, setSecMenu] = useState<string | null>(null);
@@ -619,23 +620,34 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
       </div>
 
       <div class="page">
-        <div class="card hero">
-          <div>{[ev.when, ev.where].filter(Boolean).join(' · ')}</div>
-          {ev.note && <div style="margin-top:6px;font-size:14px;opacity:.95">{ev.note}</div>}
-          <div class="bar">
-            <i style={`width:${pct}%`} />
-          </div>
-          <div style="margin-top:8px;font-weight:700">
-            {c.total === 0 ? 'מוסיפים את הפריט הראשון' : c.open === 0 ? 'הכול מסודר 🎉' : `חסרים עוד ${c.open} מתוך ${c.total}`}
+        <div class="card hero compact">
+          {(ev.when || ev.where) && <div class="hero-meta">{[ev.when, ev.where].filter(Boolean).join(' · ')}</div>}
+          {ev.note && (
+            <div class={'hero-note' + (noteOpen ? ' open' : '')} onClick={() => setNoteOpen(!noteOpen)}>
+              {ev.note}
+            </div>
+          )}
+          <div class="hero-prog">
+            <div class="bar">
+              <i style={`width:${pct}%`} />
+            </div>
+            <b>{c.total === 0 ? 'מוסיפים את הפריט הראשון' : c.open === 0 ? 'הכול מסודר 🎉' : `חסרים ${c.open} מתוך ${c.total}`}</b>
           </div>
           {ev.archived && <div style="margin-top:6px">📁 אירוע שהסתיים</div>}
         </div>
       </div>
 
       <div class="page" style="padding-top:0">
-        <div class="seg">
-          <button class={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>שיבוץ</button>
-          <button class={view === 'review' ? 'on' : ''} onClick={() => setView('review')}>סקירה</button>
+        <div class="row" style="gap:8px">
+          <div class="seg" style="flex:1">
+            <button class={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>שיבוץ</button>
+            <button class={view === 'review' ? 'on' : ''} onClick={() => setView('review')}>סקירה</button>
+          </div>
+          {view === 'list' && ev.sections.length > 1 && (
+            <button class="iconbtn" aria-label={allClosed ? 'הרחב הכול' : 'כווץ הכול'} title={allClosed ? 'הרחב הכול' : 'כווץ הכול'} onClick={() => setClosed(allClosed ? [] : ev.sections.map((x) => x.id))}>
+              {allClosed ? '⤢' : '⤡'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -660,15 +672,6 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
           </button>
         ))}
       </div>
-      {ev.sections.length > 1 && (
-        <div class="row" style="padding:6px 20px 0">
-          <span class="muted" style="font-size:13px">{sel.length > 1 ? 'מציג כמה מסננים יחד' : ' '}</span>
-          <div class="sp" />
-          <button class="linkbtn" onClick={() => setClosed(allClosed ? [] : ev.sections.map((x) => x.id))}>
-            {allClosed ? '⤢ הרחב הכול' : '⤡ כווץ הכול'}
-          </button>
-        </div>
-      )}
 
       <div class="page" style="margin-top:8px">
         {tree.map(({ s, depth, kids }) => {
@@ -1215,7 +1218,6 @@ function Review({ fam, me, ev, onShare }: { fam: Family; me: Membership; ev: Eve
   return (
     <div class="page">
       <div class="card review">
-        <h2 class="rv-title">{ev.title}</h2>
         {ev.sections.length === 0 && <div class="muted">עדיין אין פריטים</div>}
         {store.orderedSections(ev).map(({ s, depth }) => (
           <div class={'rv-sec' + (depth ? ' sub' : '')} key={s.id}>
