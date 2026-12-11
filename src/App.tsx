@@ -3,7 +3,7 @@ import { APP_NAME } from './config';
 import { LABELS, prettyCode } from './data';
 import { bulkCount, parseBulk } from './bulk';
 import { planEdit, renderEvent, type Plan } from './editplan';
-import { formatWhen, type DateMode } from './dates';
+import { addDays, formatWhen, gregDay, hebDay, hebMonth, toIso, type DateMode } from './dates';
 import { copyText, downloadFile, eventToCsv, eventToText, shareText } from './export';
 import * as store from './store';
 import { checkForUpdate } from './update';
@@ -352,6 +352,39 @@ function FamilySheet({ fam, onClose, onAdd }: { fam: Family; onClose: () => void
   );
 }
 
+function HebCalendar({ from, to, onPick }: { from: string; to: string; onPick: (iso: string) => void }) {
+  const today = toIso(new Date());
+  const [anchor, setAnchor] = useState(from || today);
+  const m = hebMonth(anchor);
+  const inRange = (d: string) => !!from && (d === from || (!!to && d >= from && d <= to));
+  return (
+    <div class="card" style="padding:10px">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <button class="iconbtn" style="width:36px;height:36px" aria-label="חודש הבא" onClick={() => setAnchor(m.next)}>‹</button>
+        <div style="text-align:center">
+          <b>{m.title}</b>
+          <div class="muted" style="font-size:12px">{m.greg}</div>
+        </div>
+        <button class="iconbtn" style="width:36px;height:36px" aria-label="חודש קודם" onClick={() => setAnchor(m.prev)}>›</button>
+      </div>
+      <div class="hcal">
+        {['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'].map((w) => (
+          <div class="hcal-w">{w}</div>
+        ))}
+        {Array.from({ length: m.offset }).map(() => (
+          <div />
+        ))}
+        {m.days.map((d) => (
+          <button class={'hcal-d' + (inRange(d) ? ' on' : '') + (d === today ? ' today' : '')} onClick={() => onPick(d)}>
+            <b>{hebDay(d)}</b>
+            <small>{gregDay(d)}</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function WhenField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -359,6 +392,18 @@ function WhenField({ value, onChange }: { value: string; onChange: (v: string) =
   const [pick, setPick] = useState(false);
   const apply = (f: string, t: string, m: DateMode) => f && onChange(formatWhen(f, t, m));
   const modes: [DateMode, string][] = [['gregFirst', 'לועזי (עברי)'], ['both', 'עברי (לועזי)'], ['heb', 'עברי'], ['greg', 'לועזי']];
+  const hebUi = mode === 'heb' || mode === 'both';
+  const hebPick = (d: string) => {
+    let f = from;
+    let t = to;
+    if (!f || t) (f = d), (t = '');
+    else if (d < f) (t = f), (f = d);
+    else if (d === f) t = '';
+    else t = d;
+    setFrom(f);
+    setTo(t);
+    apply(f, t, mode);
+  };
   return (
     <div>
       <input class="input" value={value} onInput={(e) => onChange(e.currentTarget.value)} placeholder="אפשר לכתוב חופשי" />
@@ -367,14 +412,6 @@ function WhenField({ value, onChange }: { value: string; onChange: (v: string) =
       </button>
       {pick && (
         <div style="margin-top:8px;display:grid;gap:8px">
-          <div class="row">
-            <label class="muted" style="min-width:34px">מ-</label>
-            <input class="input" type="date" value={from} onInput={(e) => { const v = e.currentTarget.value; setFrom(v); apply(v, to, mode); }} />
-          </div>
-          <div class="row">
-            <label class="muted" style="min-width:34px">עד</label>
-            <input class="input" type="date" value={to} min={from} onInput={(e) => { const v = e.currentTarget.value; setTo(v); apply(from, v, mode); }} />
-          </div>
           <div class="seg">
             {modes.map(([k, l]) => (
               <button class={mode === k ? 'on' : ''} onClick={() => { setMode(k); apply(from, to, k); }}>
@@ -382,7 +419,29 @@ function WhenField({ value, onChange }: { value: string; onChange: (v: string) =
               </button>
             ))}
           </div>
-          <div class="muted" style="font-size:13px">התאריך נכתב בשדה למעלה, ואפשר לערוך אותו. "עד" לא חובה.</div>
+          {hebUi ? (
+            <>
+              <HebCalendar from={from} to={to} onPick={hebPick} />
+              <div class="muted" style="font-size:13px">לוחצים על יום התחלה, ואז על יום סיום (או אותו יום פעם שנייה לבטל סיום).</div>
+              {from && (
+                <button class="btn soft" onClick={() => (setFrom(''), setTo(''))}>
+                  ניקוי תאריכים
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <div class="row">
+                <label class="muted" style="min-width:34px">מ-</label>
+                <input class="input" type="date" value={from} onInput={(e) => { const v = e.currentTarget.value; setFrom(v); apply(v, to, mode); }} />
+              </div>
+              <div class="row">
+                <label class="muted" style="min-width:34px">עד</label>
+                <input class="input" type="date" value={to} min={from} onInput={(e) => { const v = e.currentTarget.value; setTo(v); apply(from, v, mode); }} />
+              </div>
+              <div class="muted" style="font-size:13px">התאריך נכתב בשדה למעלה, ואפשר לערוך אותו. "עד" לא חובה.</div>
+            </>
+          )}
         </div>
       )}
     </div>

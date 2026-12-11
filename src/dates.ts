@@ -52,3 +52,36 @@ export function formatWhen(from: string, to: string, mode: DateMode): string {
   const g = gregRange(from, to);
   return mode === 'heb' ? h : mode === 'greg' ? g : mode === 'gregFirst' ? `${g} (${h})` : `${h} (${g})`;
 }
+
+// ---- לוח שנה עברי (לתצוגת חודש) ----
+const pad = (n: number) => String(n).padStart(2, '0');
+export const toIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const addDays = (iso: string, n: number) => {
+  const d = parse(iso);
+  d.setDate(d.getDate() + n);
+  return toIso(d);
+};
+export const hebDay = (iso: string) => gematria(hebParts(iso).d);
+export const gregDay = (iso: string) => parse(iso).getDate();
+
+export function hebMonth(anchor: string) {
+  let start = anchor;
+  while (hebParts(start).d !== 1) start = addDays(start, -1);
+  const days: string[] = [];
+  let cur = start;
+  do {
+    days.push(cur);
+    cur = addDays(cur, 1);
+  } while (hebParts(cur).d !== 1);
+  const hp = hebParts(start);
+  const g1 = new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(parse(start));
+  const g2 = new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(parse(days[days.length - 1]));
+  return {
+    title: `${hp.m} ${gematria(hp.y % 1000)}`,
+    greg: g1 === g2 ? g1 : `${g1} – ${g2}`,
+    offset: parse(start).getDay(), // 0 = ראשון
+    days,
+    prev: addDays(start, -1),
+    next: cur,
+  };
+}

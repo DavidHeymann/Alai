@@ -203,3 +203,12 @@ button { cursor: pointer; border: 0; background: none; }
 @keyframes popin { 0% { transform: scale(.4) rotate(-6deg); opacity: 0; } 18% { transform: scale(1.1) rotate(2deg); opacity: 1; } 30% { transform: scale(1) rotate(0); } 80% { transform: scale(1); opacity: 1; } 100% { transform: scale(.92) translateY(-14px); opacity: 0; } }
 :root[data-theme='dark'] .seg button.on, :root:not([data-theme='light']) .seg button.on { color: #fff; }
 @media not (prefers-color-scheme: dark) { :root:not([data-theme='dark']) .seg button.on { color: #fff; } }
+
+.hcal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.hcal-w { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); padding: 2px 0; }
+.hcal-d { display: grid; place-items: center; padding: 6px 0; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); line-height: 1.1; }
+.hcal-d b { font-size: 15px; }
+.hcal-d small { font-size: 10px; color: var(--muted); }
+.hcal-d.today { border-color: var(--primary); }
+.hcal-d.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.hcal-d.on small { color: rgba(255, 255, 255, .85); }
