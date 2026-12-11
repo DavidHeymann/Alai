@@ -607,10 +607,7 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
         <button class="iconbtn" aria-label="חזרה" onClick={() => go('')}>
           →
         </button>
-        <h1 style="font-size:17px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere" onClick={() => setMenu('edit')} title="לחיצה לעריכת פרטי האירוע">
-          {ev.title}
-        </h1>
-        <ThemeBtn />
+        <div class="sp" />
         <button class="iconbtn" aria-label="שיתוף וייצוא" onClick={() => setMenu('share')}>
           📤
         </button>
@@ -619,7 +616,10 @@ function EventScreen({ fam, me, ev }: { fam: Family; me: Membership; ev: EventDo
         </button>
       </div>
 
-      <div class="page">
+      <h1 class="ev-title" onClick={() => setMenu('edit')} title="לחיצה לעריכת פרטי האירוע">
+        {ev.title}
+      </h1>
+      <div class="page" style="padding-top:0">
         <div class="card hero compact">
           {(ev.when || ev.where) && <div class="hero-meta">{[ev.when, ev.where].filter(Boolean).join(' · ')}</div>}
           {ev.note && (
@@ -1108,11 +1108,15 @@ function SectionMenu({ fam, ev, secId, onClose, onBulk }: { fam: Family; ev: Eve
 
 // ---------- תפריט אירוע ----------
 function EventMenu({ fam, ev, onClose, go: to }: { fam: Family; ev: EventDoc; onClose: () => void; go: (m: 'edit' | 'tpl' | 'share' | 'bulk') => void }) {
+  const [theme, setT] = useState(getTheme());
+  const nextTheme = { auto: 'light', light: 'dark', dark: 'auto' } as const;
+  const themeLabel = { auto: '🌗 מראה: אוטומטי', light: '☀️ מראה: בהיר', dark: '🌙 מראה: כהה' }[theme];
   return (
     <Sheet onClose={onClose}>
       <h2>{ev.title}</h2>
       <div class="menu">
         <button onClick={() => to('share')}>📤 שיתוף וייצוא</button>
+        <button onClick={() => { const n = nextTheme[theme]; setTheme(n); setT(n); }}>{themeLabel} (לחיצה להחלפה)</button>
         <button onClick={() => to('bulk')}>✏️ עריכה כטקסט (הוספה, מחיקה וסידור)</button>
         <button onClick={() => to('edit')}>✏️ עריכת פרטי האירוע</button>
         <button

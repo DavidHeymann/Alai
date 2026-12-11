@@ -221,3 +221,5 @@ button { cursor: pointer; border: 0; background: none; }
 .hero-prog .bar { flex: 1; height: 7px; margin: 0; }
 .hero-prog b { font-size: 14px; white-space: nowrap; }
 .review { padding-top: 10px; }
+
+.ev-title { margin: 4px 20px 10px; font-size: 24px; line-height: 1.25; font-weight: 800; overflow-wrap: anywhere; }
