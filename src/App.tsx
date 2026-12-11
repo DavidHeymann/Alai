@@ -494,15 +494,13 @@ function NewEventSheet({ fam, onClose }: { fam: Family; onClose: () => void }) {
         <label>שם האירוע</label>
         <input class="input" value={title} onInput={(e) => setTitle(e.currentTarget.value)} placeholder={src.t?.name ?? src.copy?.title ?? ''} />
       </div>
-      <div class="row">
-        <div class="field sp">
-          <label>מתי (לא חובה)</label>
-          <WhenField value={when} onChange={setWhen} />
-        </div>
-        <div class="field sp">
-          <label>איפה (לא חובה)</label>
-          <input class="input" value={where} onInput={(e) => setWhere(e.currentTarget.value)} />
-        </div>
+      <div class="field">
+        <label>מתי (לא חובה)</label>
+        <WhenField value={when} onChange={setWhen} />
+      </div>
+      <div class="field">
+        <label>איפה (לא חובה)</label>
+        <input class="input" value={where} onInput={(e) => setWhere(e.currentTarget.value)} />
       </div>
       <button class="btn block" onClick={create}>
         יצירת האירוע

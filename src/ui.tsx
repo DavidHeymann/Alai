@@ -1,7 +1,39 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 
+// חלונות פתוחים (ערימה): כפתור/מחוות "חזרה" באנדרואיד סוגר את העליון
+const openSheets: { close: () => void }[] = [];
+/** מחזיר true אם סגר חלון */
+export function closeTopSheet(): boolean {
+  const top = openSheets[openSheets.length - 1];
+  if (!top) return false;
+  top.close();
+  return true;
+}
+/** חזרה באפליקציית האנדרואיד: סוגר חלון, אחר כך יוצא מאירוע, ואחרת יוצא מהאפליקציה */
+export async function initBackButton() {
+  try {
+    const { Capacitor } = await import('@capacitor/core');
+    if (!Capacitor.isNativePlatform()) return;
+    const { App } = await import('@capacitor/app');
+    App.addListener('backButton', () => {
+      if (closeTopSheet()) return;
+      if (location.hash.startsWith('#e-')) location.hash = '';
+      else void App.exitApp();
+    });
+  } catch {
+    /* לא באפליקציה */
+  }
+}
+
 export function Sheet({ onClose, children }: { onClose: () => void; children: ComponentChildren }) {
+  const ref = useRef(onClose);
+  ref.current = onClose;
+  useEffect(() => {
+    const entry = { close: () => ref.current() };
+    openSheets.push(entry);
+    return () => void openSheets.splice(openSheets.indexOf(entry), 1);
+  }, []);
   return (
     <div class="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div class="sheet" role="dialog">
