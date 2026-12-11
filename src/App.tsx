@@ -786,7 +786,7 @@ function SlotRow(p: { fam: Family; sl: Slot; mine: boolean; onOpen: () => void; 
           <b>
             <i>{initial(name)}</i>
           </b>
-          <span>{p.mine ? 'עליי ✓' : name}</span>
+          <span>{p.mine ? 'אני ✓' : name}</span>
         </button>
       ) : (
         <button class="take" onClick={p.onTake}>
@@ -1361,7 +1361,7 @@ function SlimView(p: SlimProps) {
                             onClick={() => (mine(sl) ? release(fam, ev, s.id, sl) : p.onSheet({ secId: s.id, slot: sl }))}
                             title={mine(sl) ? 'לחיצה לשחרור' : 'לחיצה לשינוי'}
                           >
-                            {mine(sl) ? 'עליי ✓' : name}
+                            {mine(sl) ? 'אני ✓' : name}
                           </button>
                         ) : (
                           <>
@@ -1375,7 +1375,7 @@ function SlimView(p: SlimProps) {
                                 celebrate();
                               }}
                             >
-                              שבץ
+                              עליי!
                             </button>
                           </>
                         )}
