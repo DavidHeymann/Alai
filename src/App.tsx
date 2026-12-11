@@ -360,12 +360,12 @@ function Calendar({ kind, from, to, onPick }: { kind: 'heb' | 'greg'; from: stri
   return (
     <div class="card" style="padding:10px">
       <div class="row" style="justify-content:space-between;margin-bottom:6px">
-        <button class="iconbtn" style="width:36px;height:36px" aria-label="חודש הבא" onClick={() => setAnchor(m.next)}>‹</button>
+        <button class="iconbtn" style="width:36px;height:36px" aria-label="חודש קודם" onClick={() => setAnchor(m.prev)}>›</button>
         <div style="text-align:center">
           <b>{m.title}</b>
           <div class="muted" style="font-size:12px">{m.sub}</div>
         </div>
-        <button class="iconbtn" style="width:36px;height:36px" aria-label="חודש קודם" onClick={() => setAnchor(m.prev)}>›</button>
+        <button class="iconbtn" style="width:36px;height:36px" aria-label="חודש הבא" onClick={() => setAnchor(m.next)}>‹</button>
       </div>
       <div class="hcal">
         {['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'].map((w) => (
