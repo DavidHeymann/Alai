@@ -786,7 +786,7 @@ function SlotRow(p: { fam: Family; sl: Slot; mine: boolean; onOpen: () => void; 
           <b>
             <i>{initial(name)}</i>
           </b>
-          <span>{p.mine ? 'אני ✓' : name}</span>
+          <span>{p.mine ? 'עליי ✓' : name}</span>
         </button>
       ) : (
         <button class="take" onClick={p.onTake}>
@@ -1361,18 +1361,23 @@ function SlimView(p: SlimProps) {
                             onClick={() => (mine(sl) ? release(fam, ev, s.id, sl) : p.onSheet({ secId: s.id, slot: sl }))}
                             title={mine(sl) ? 'לחיצה לשחרור' : 'לחיצה לשינוי'}
                           >
-                            {mine(sl) ? 'אני ✓' : name}
+                            {mine(sl) ? 'עליי ✓' : name}
                           </button>
                         ) : (
-                          <button
-                            class="sl-open"
-                            onClick={() => {
-                              store.updateSlot(fam.id, ev.id, s.id, sl.id, { by: { id: me.myId, name: me.myName } });
-                              celebrate();
-                            }}
-                          >
-                            שבץ
-                          </button>
+                          <>
+                            <button class="sl-pick" aria-label="שיבוץ מישהו אחר" title="שיבוץ מישהו אחר" onClick={() => p.onSheet({ secId: s.id, slot: sl, claim: true })}>
+                              👤
+                            </button>
+                            <button
+                              class="sl-open"
+                              onClick={() => {
+                                store.updateSlot(fam.id, ev.id, s.id, sl.id, { by: { id: me.myId, name: me.myName } });
+                                celebrate();
+                              }}
+                            >
+                              שבץ
+                            </button>
+                          </>
                         )}
                       </div>
                       {editing && (
